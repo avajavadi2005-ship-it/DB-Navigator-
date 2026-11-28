@@ -1,0 +1,2456 @@
+<!DOCTYPE html>
+<html lang="de" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>DB Navigator – Sicherheits- & Krisenmodus</title>
+
+    <!-- PWA & Apple Mobile Web App Meta-Tags -->
+    <meta name="theme-color" content="#12161E">
+    <meta name="background-color" content="#12161E">
+    <meta name="description" content="DB Navigator – Ihre Reise-App der Deutschen Bahn mit integriertem Sicherheits-, Barrierefreiheits- und Krisenmanagement.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="apple-mobile-web-app-title" content="DB Navigator">
+    <link id="pwa-manifest-link" rel="manifest" href="">
+    <link id="apple-touch-icon-link" rel="apple-touch-icon" href="">
+
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet">
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', '-apple-system', 'BlinkMacSystemFont', 'sans-serif'],
+                    },
+                    colors: {
+                        dbBg: '#12161E',
+                        dbCard: '#1C222D',
+                        dbCardHover: '#252C38',
+                        dbBorder: '#2F3746',
+                        dbRed: '#EC0016',
+                        dbAlertBg: '#A81B24',
+                        dbAlertDark: '#47181E',
+                        dbTextMuted: '#9BA3B0',
+                        dbGreen: '#55B83C',
+                        dbNavBg: '#1A2029',
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        html, body {
+            background-color: #12161E;
+            font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+            color: #FFFFFF;
+            margin: 0;
+            padding: 0;
+            min-height: 100dvh;
+            overscroll-behavior-y: none;
+        }
+
+        /* Desktop: dezenter Hintergrund + kompakter Smartphone-Vorschaucontainer */
+        @media (min-width: 520px) {
+            body {
+                background-color: #090B0F;
+                background-image: radial-gradient(circle at 50% 0%, #1c2331 0%, #090B0F 75%);
+            }
+            #app-shell {
+                width: 100%;
+                max-width: 430px;
+                height: min(880px, calc(100dvh - 5rem));
+                border-radius: 36px;
+                border: 1px solid #2F3746;
+                box-shadow: 0 25px 70px -15px rgba(0, 0, 0, 0.85);
+                overflow: hidden;
+            }
+        }
+
+        /* Mobilgeräte (< 520px): echtes randloses Vollbild ohne Rahmen */
+        @media (max-width: 519px) {
+            #app-shell {
+                width: 100%;
+                max-width: 100%;
+                min-height: 100dvh;
+                height: 100dvh;
+                border-radius: 0;
+                border: none;
+            }
+        }
+
+        .safe-top {
+            padding-top: max(0.5rem, env(safe-area-inset-top));
+        }
+        .safe-bottom-nav {
+            bottom: max(0.85rem, env(safe-area-inset-bottom));
+        }
+
+        /* Hide scrollbars inside app container while keeping smooth scrolling */
+        .no-scrollbar::-webkit-scrollbar {
+            display: none;
+        }
+        .no-scrollbar {
+            -ms-overflow-style: none;
+            scrollbar-width: none;
+        }
+
+        @keyframes pulse-border {
+            0%, 100% { border-color: rgba(236, 0, 22, 0.85); }
+            50% { border-color: rgba(236, 0, 22, 0.3); }
+        }
+        .animate-pulse-border {
+            animation: pulse-border 2.5s infinite;
+        }
+        @keyframes eq-bar {
+            0%, 100% { height: 4px; }
+            50% { height: 14px; }
+        }
+        .eq-1 { animation: eq-bar 0.7s infinite ease-in-out; }
+        .eq-2 { animation: eq-bar 0.5s infinite ease-in-out 0.15s; }
+        .eq-3 { animation: eq-bar 0.8s infinite ease-in-out 0.3s; }
+
+        /* Leichte Sprache: höhere Schriftgröße & Zeilenabstand */
+        .simple-mode-active .simplifiable-text {
+            font-size: 13.5px !important;
+            line-height: 1.55 !important;
+            letter-spacing: 0.01em;
+            white-space: pre-line;
+        }
+    </style>
+</head>
+<body class="flex flex-col items-center justify-center sm:p-4 selection:bg-dbRed selection:text-white">
+
+    <!-- Dezente Desktop-Topbar (nur auf Desktop sichtbar) für Installation & Schnellansicht -->
+    <div class="hidden sm:flex mb-3 w-full max-w-[430px] items-center justify-between gap-2 text-xs bg-[#181D26]/90 border border-[#2F3746] px-3.5 py-2 rounded-full shadow-lg backdrop-blur-md">
+        <div class="flex items-center space-x-2">
+            <span class="bg-[#EC0016] text-white font-black text-[10px] px-1.5 py-0.5 rounded">DB</span>
+            <span class="font-bold text-white">DB Navigator</span>
+            <span id="pwa-status-pill" class="text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400">Online</span>
+        </div>
+        <button onclick="openInstallModal()" class="inline-flex items-center space-x-1.5 px-3 py-1 rounded-full bg-[#EC0016] hover:bg-[#C90012] text-white font-bold transition shadow">
+            <i data-lucide="smartphone" class="w-3.5 h-3.5"></i>
+            <span data-i18n="install_on_phone">Auf Handy installieren</span>
+        </button>
+    </div>
+
+    <!-- APP SHELL (Vollbild auf Mobilgeräten, kompakter App-Container auf Desktop) -->
+    <div id="app-shell" class="relative bg-[#12161E] flex flex-col">
+
+        <!-- =================================================================== -->
+        <!-- BARRIEREFREIHEITS- & PWA-KOPFLEISTE (immer oben griffbereit)          -->
+        <!-- =================================================================== -->
+        <header id="a11y-toolbar" dir="ltr" class="safe-top relative z-30 bg-[#181E28] border-b border-[#2C3545] px-3 pb-2 flex items-center justify-between gap-1.5 shrink-0">
+            <!-- 1. Sprachauswahl (DE / EN / TR / AR / UK) -->
+            <div class="relative flex items-center">
+                <i data-lucide="globe" class="w-3.5 h-3.5 text-dbTextMuted absolute left-2 pointer-events-none"></i>
+                <select id="lang-selector" onchange="changeLanguage(this.value)" aria-label="Sprache wählen" class="bg-[#232A36] hover:bg-[#2C3545] border border-[#364052] text-white text-[11px] font-bold rounded-full pl-6 pr-2 py-1 focus:outline-none focus:border-[#EC0016] cursor-pointer">
+                    <option value="de">DE</option>
+                    <option value="en">EN</option>
+                    <option value="tr">TR</option>
+                    <option value="ar">AR (عربي)</option>
+                    <option value="uk">UK (Укр)</option>
+                </select>
+            </div>
+
+            <!-- 2. Vorlesefunktion (Read Aloud / TTS) -->
+            <button id="btn-read-aloud" onclick="toggleReadAloud()" class="flex items-center space-x-1.5 bg-[#232A36] hover:bg-[#2E3747] border border-[#364052] text-white text-[11px] font-bold px-2.5 py-1 rounded-full transition active:scale-95">
+                <i id="read-aloud-icon" data-lucide="volume-2" class="w-3.5 h-3.5 text-[#55B83C]"></i>
+                <span id="read-aloud-label">Vorlesen</span>
+                <span id="read-aloud-waves" class="hidden items-end space-x-0.5 h-3.5 ml-0.5">
+                    <span class="w-0.5 bg-[#55B83C] rounded-full eq-1"></span>
+                    <span class="w-0.5 bg-[#55B83C] rounded-full eq-2"></span>
+                    <span class="w-0.5 bg-[#55B83C] rounded-full eq-3"></span>
+                </span>
+            </button>
+
+            <!-- 3. Text vereinfachen (Leichte Sprache Toggle) -->
+            <button id="btn-simplify" onclick="toggleSimpleLanguage()" class="flex items-center space-x-1 bg-[#232A36] hover:bg-[#2E3747] border border-[#364052] text-white text-[11px] font-bold px-2.5 py-1 rounded-full transition active:scale-95">
+                <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-400"></i>
+                <span id="simplify-label">Leichte Sprache</span>
+            </button>
+
+            <!-- 4. PWA Install / Status Icon Button (besonders praktisch auf Mobilgeräten) -->
+            <button onclick="openInstallModal()" title="Zum Startbildschirm hinzufügen" class="relative w-7 h-7 rounded-full bg-[#232A36] hover:bg-[#2E3747] border border-[#364052] flex items-center justify-center text-white shrink-0 transition active:scale-95">
+                <i data-lucide="download" class="w-3.5 h-3.5 text-white/90"></i>
+                <span id="network-dot" class="absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#55B83C] ring-2 ring-[#181E28]"></span>
+            </button>
+        </header>
+
+        <!-- ACTIVE AUDIO / READ-ALOUD VISUAL BANNER -->
+        <div id="audio-reader-banner" class="hidden bg-[#162922] border-b border-[#55B83C]/50 px-3.5 py-2 flex items-center justify-between gap-2 shrink-0">
+            <div class="flex items-center space-x-2 min-w-0">
+                <div class="flex items-end space-x-0.5 h-3.5 shrink-0">
+                    <span class="w-1 bg-[#55B83C] rounded-full eq-1"></span>
+                    <span class="w-1 bg-[#55B83C] rounded-full eq-2"></span>
+                    <span class="w-1 bg-[#55B83C] rounded-full eq-3"></span>
+                </div>
+                <p id="audio-reader-caption" class="text-[11px] text-white/95 truncate font-medium">Liest vor...</p>
+            </div>
+            <button onclick="stopReadAloud()" data-i18n="stop_reading" class="bg-[#EC0016] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full shrink-0">
+                Stopp
+            </button>
+        </div>
+
+        <!-- SCROLLABLE APP CONTENT AREA -->
+        <main id="screen-scroll-container" class="flex-1 overflow-y-auto no-scrollbar pb-28 relative">
+
+            <!-- =================================================================== -->
+            <!-- VIEW 1: BUCHEN (Haupt-Startansicht im DB Navigator Stil)            -->
+            <!-- =================================================================== -->
+            <section id="view-buchen" class="px-4 pt-3 space-y-3.5">
+                <div class="flex items-center justify-between">
+                    <button onclick="showToast('Reiseart: Einfache Fahrt ausgewählt')" class="flex items-center space-x-1.5 border-b-2 border-[#EC0016] pb-1 text-[16px] font-bold text-white">
+                        <span data-i18n="single_trip">Einfache Fahrt</span>
+                        <i data-lucide="chevron-down" class="w-4 h-4 text-white/80"></i>
+                    </button>
+                    <span id="simple-mode-pill" class="hidden text-[10.5px] font-bold px-2.5 py-0.5 rounded-full bg-amber-400/20 text-amber-300 border border-amber-400/40">
+                        Leichte Sprache aktiv
+                    </span>
+                </div>
+
+                <!-- Start / Ziel Eingabebox -->
+                <div class="relative bg-[#1C222D] border border-[#2C3442] rounded-2xl overflow-hidden">
+                    <div class="px-3.5 py-3 border-b border-[#2C3442] flex items-center space-x-2.5">
+                        <span class="w-2 h-2 rounded-full bg-white/80 shrink-0"></span>
+                        <input id="book-from" type="text" value="Münster(Westf)Hbf" aria-label="Startbahnhof" class="w-full bg-transparent text-[14.5px] font-semibold text-white focus:outline-none">
+                    </div>
+                    <div class="px-3.5 py-3 flex items-center space-x-2.5">
+                        <span class="w-2 h-2 rounded-full bg-[#EC0016] shrink-0"></span>
+                        <input id="book-to" type="text" value="Hamburg Hbf" aria-label="Zielbahnhof" class="w-full bg-transparent text-[14.5px] font-semibold text-white focus:outline-none">
+                    </div>
+                    <button onclick="swapBookStations()" aria-label="Start und Ziel tauschen" class="absolute right-3 top-1/2 -translate-y-1/2 w-9 h-9 rounded-full bg-[#2B3340] hover:bg-[#374152] border border-[#3E4859] flex items-center justify-center text-white shadow transition">
+                        <i data-lucide="arrow-up-down" class="w-4 h-4"></i>
+                    </button>
+                </div>
+
+                <!-- Reiseoptionen Liste -->
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-2xl divide-y divide-[#2C3442] text-[13px]">
+                    <div onclick="showToast('Abfahrt: So. 29. Nov., 10:15 Uhr')" class="px-3.5 py-2.5 flex items-center justify-between cursor-pointer hover:bg-[#252C38] transition">
+                        <div class="flex items-center space-x-2.5 text-white/90">
+                            <i data-lucide="calendar" class="w-4 h-4 text-dbTextMuted"></i>
+                            <span data-i18n="date_label">Datum</span>
+                        </div>
+                        <div class="flex items-center space-x-1.5 font-bold text-white">
+                            <span>So. 29. Nov., 10:15</span>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/60"></i>
+                        </div>
+                    </div>
+
+                    <div onclick="showToast('1 Person, 2. Klasse, keine Ermäßigung')" class="px-3.5 py-2.5 flex items-center justify-between cursor-pointer hover:bg-[#252C38] transition">
+                        <div class="flex items-center space-x-2.5 text-white/90">
+                            <i data-lucide="user-plus" class="w-4 h-4 text-dbTextMuted"></i>
+                            <span data-i18n="passengers_label">Reisende, Fahrräder</span>
+                        </div>
+                        <div class="flex items-center space-x-1.5 font-bold text-white">
+                            <span>1 Pers. | 2. Kl.</span>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/60"></i>
+                        </div>
+                    </div>
+
+                    <div onclick="showToast('Verkehrsmittel: Alle Züge inklusive S-Bahn')" class="px-3.5 py-2.5 flex items-center justify-between cursor-pointer hover:bg-[#252C38] transition">
+                        <div class="flex items-center space-x-2.5 text-white/90">
+                            <i data-lucide="sliders-horizontal" class="w-4 h-4 text-dbTextMuted"></i>
+                            <span data-i18n="options_label">Optionen</span>
+                        </div>
+                        <div class="flex items-center space-x-1.5 font-bold text-white">
+                            <span>Alle | Umstiegszeit</span>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/60"></i>
+                        </div>
+                    </div>
+
+                    <div class="px-3.5 py-2.5 flex items-center justify-between">
+                        <div class="flex items-center space-x-2.5 text-white/90">
+                            <i data-lucide="zap" class="w-4 h-4 text-dbTextMuted"></i>
+                            <div>
+                                <span data-i18n="fastest_label" class="block">Schnellste Verbindungen anzeigen</span>
+                                <span data-i18n="what_means" class="text-[11px] text-dbTextMuted underline">Was bedeutet das?</span>
+                            </div>
+                        </div>
+                        <span class="text-[#55B83C] font-bold text-[12px]">Aktiv</span>
+                    </div>
+                </div>
+
+                <!-- Suchen Button -->
+                <button onclick="openCrisisSubtab('routen')" data-i18n="search_btn" class="w-full py-3 rounded-xl bg-[#666F7D] hover:bg-[#7A8494] text-white font-bold text-[15px] shadow transition">
+                    Suchen
+                </button>
+
+                <!-- Krisenmodus-Hinweis-Karte auf der Startseite -->
+                <div class="rounded-2xl bg-[#3D161C] border border-[#B0303B] p-3.5 space-y-2.5 shadow">
+                    <div onclick="switchMainTab('krisenmodus')" class="flex items-start justify-between cursor-pointer">
+                        <div class="flex items-start space-x-3 pr-2">
+                            <i data-lucide="alert-triangle" class="w-6 h-6 text-[#FF5A67] shrink-0 mt-0.5"></i>
+                            <div>
+                                <p data-i18n="crisis_active_title" class="text-[14px] font-extrabold text-[#FF5A67]">Krisenmodus aktiv</p>
+                                <p data-i18n="important_info" class="text-[12.5px] font-bold text-white mt-0.5">Wichtige Informationen</p>
+                                <p id="buchen-crisis-desc" class="simplifiable-text text-[12px] text-white/90 leading-snug mt-0.5">
+                                    Beeinträchtigung der Fahrgastinformation durch einen Cybervorfall. Bitte bewahren Sie Ruhe.
+                                </p>
+                            </div>
+                        </div>
+                        <i data-lucide="chevron-right" class="w-5 h-5 text-white/80 shrink-0 mt-1"></i>
+                    </div>
+                    <div class="pt-2 border-t border-white/15 flex items-center justify-between gap-2">
+                        <button onclick="speakSpecificText(document.getElementById('buchen-crisis-desc').innerText)" class="inline-flex items-center space-x-1.5 text-[11px] font-bold bg-black/30 hover:bg-black/45 text-white px-2.5 py-1 rounded-lg transition">
+                            <i data-lucide="volume-2" class="w-3.5 h-3.5 text-[#55B83C]"></i>
+                            <span data-i18n="listen_card">Vorlesen</span>
+                        </button>
+                        <button onclick="toggleSimpleLanguage()" class="inline-flex items-center space-x-1.5 text-[11px] font-bold bg-white/15 hover:bg-white/25 text-white px-2.5 py-1 rounded-lg transition">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-amber-300"></i>
+                            <span class="simplify-card-btn-text" data-i18n="simplify_card">Leichte Sprache</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Deutschland-Ticket Banner -->
+                <div onclick="switchMainTab('reisen')" class="bg-[#2B3340] hover:bg-[#353F4F] rounded-xl px-3.5 py-2.5 flex items-center justify-between cursor-pointer transition">
+                    <div class="flex items-center space-x-2.5 text-[12.5px] font-semibold text-white">
+                        <i data-lucide="ticket-check" class="w-4 h-4 text-white/85"></i>
+                        <span data-i18n="dticket_question">Sie besitzen ein Deutschland-Ticket?</span>
+                    </div>
+                    <i data-lucide="chevron-right" class="w-4 h-4 text-white/75"></i>
+                </div>
+
+                <!-- Meine Favoriten -->
+                <div class="space-y-2">
+                    <h3 data-i18n="my_favorites" class="text-[16px] font-bold text-white">Meine Favoriten</h3>
+                    <button onclick="showToast('Strecke zu Favoriten hinzugefügt')" class="w-full bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl px-3.5 py-3 flex items-center space-x-2.5 text-[13px] text-dbTextMuted transition">
+                        <i data-lucide="star" class="w-4 h-4 text-white/75"></i>
+                        <span data-i18n="add_favorite">Favorit hinzufügen</span>
+                    </button>
+                </div>
+
+                <!-- Mein Verbund (hvv) -->
+                <div class="space-y-2">
+                    <h3 data-i18n="my_association" class="text-[16px] font-bold text-white">Mein Verbund</h3>
+                    <div onclick="switchMainTab('umgebung')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3 flex items-center justify-between cursor-pointer transition">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-11 h-11 rounded-xl bg-white flex items-center justify-center shrink-0 shadow-xs">
+                                <span class="text-[#E30613] font-black text-[15px] tracking-tighter">hvv</span>
+                            </div>
+                            <div>
+                                <p class="text-[14px] font-bold text-white">Hamburg & Umland</p>
+                                <p data-i18n="association_desc" class="text-[11.5px] text-dbTextMuted leading-snug">Vorgeschlagener Verkehrsverbund basierend auf Ihrem Standort.</p>
+                            </div>
+                        </div>
+                        <i data-lucide="locate-fixed" class="w-4 h-4 text-white/75 shrink-0"></i>
+                    </div>
+                </div>
+            </section>
+
+            <!-- =================================================================== -->
+            <!-- VIEW 3: UMGEBUNG (Wagenauslastung & Wagenreihung in der Bahn)       -->
+            <!-- =================================================================== -->
+            <section id="view-umgebung" class="hidden px-4 pt-3 space-y-3.5">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 data-i18n="env_title" class="text-[19px] font-bold text-white">Umgebung & Wagenreihung</h2>
+                        <p id="wagon-station-subtitle" class="text-[12.5px] text-dbTextMuted">Hamburg Hbf • Live-Wagenauslastung (CrowdSafe)</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-[#1C222D] border border-[#2F3746] text-[11px] font-semibold text-[#55B83C]">● Live</span>
+                </div>
+
+                <!-- Zugauswahl-Pills -->
+                <div class="flex gap-2 overflow-x-auto no-scrollbar pb-0.5">
+                    <button onclick="selectTrainForWagons('s3')" id="train-pill-s3" class="train-pill shrink-0 px-3 py-2 rounded-xl bg-[#EC0016] text-white text-[12px] font-bold border border-[#EC0016] transition">
+                        S3 → Stade (10:24)
+                    </button>
+                    <button onclick="selectTrainForWagons('ice583')" id="train-pill-ice583" class="train-pill shrink-0 px-3 py-2 rounded-xl bg-[#1C222D] hover:bg-[#252C38] text-white/90 text-[12px] font-semibold border border-[#2F3746] transition">
+                        ICE 583 → München
+                    </button>
+                    <button onclick="selectTrainForWagons('re5')" id="train-pill-re5" class="train-pill shrink-0 px-3 py-2 rounded-xl bg-[#1C222D] hover:bg-[#252C38] text-white/90 text-[12px] font-semibold border border-[#2F3746] transition">
+                        RE 5 → Cuxhaven
+                    </button>
+                </div>
+
+                <!-- Zug-Kopfkarte & CrowdSafe-Empfehlung -->
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-2xl p-3.5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div>
+                            <div class="flex items-center space-x-2">
+                                <span id="wagon-train-badge" class="bg-[#4E9E2D] text-white font-extrabold text-[11.5px] px-2.5 py-0.5 rounded-full">S3</span>
+                                <h3 id="wagon-train-title" class="text-[15px] font-bold text-white">S3 Richtung Stade</h3>
+                            </div>
+                            <p id="wagon-train-meta" class="text-[12px] text-dbTextMuted mt-0.5">Abfahrt 10:24 Uhr • Gleis 3 • 6 Wagen</p>
+                        </div>
+                        <button onclick="speakSpecificText(document.getElementById('wagon-crowdsafe-advice').innerText)" title="Empfehlung vorlesen" class="w-8 h-8 rounded-full bg-[#252C38] hover:bg-[#313A4A] flex items-center justify-center text-[#55B83C] shrink-0">
+                            <i data-lucide="volume-2" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+
+                    <!-- CrowdSafe Einstiegsempfehlung -->
+                    <div class="bg-[#152820] border border-[#55B83C]/40 rounded-xl p-3 flex items-start space-x-2.5">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-[#55B83C] shrink-0 mt-0.5"></i>
+                        <div class="space-y-1">
+                            <p class="text-[11.5px] font-bold text-[#55B83C]">CrowdSafe Einstiegsempfehlung</p>
+                            <p id="wagon-crowdsafe-advice" class="simplifiable-text text-[12px] text-white/95 leading-snug">
+                                Wagen 1 und 2 im vorderen Zugteil (Sektor A–B) sind stark ausgelastet. Bitte steigen Sie in Wagen 4, 5 oder 6 (Sektor D–F) ein – dort sind noch viele Sitzplätze frei.
+                            </p>
+                        </div>
+                    </div>
+
+                    <!-- Legende -->
+                    <div class="flex items-center justify-between text-[11px] text-dbTextMuted px-1">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#55B83C]"></span> Niedrig</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-amber-400"></span> Mittel</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#EC0016]"></span> Hoch / Voll</span>
+                    </div>
+                </div>
+
+                <!-- Visuelle Wagenreihung (Horizontal scrollbarer Zug) -->
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-2xl p-3.5 space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <span class="text-[12px] font-bold text-white flex items-center gap-1.5">
+                            <i data-lucide="train-front" class="w-4 h-4 text-white/80"></i>
+                            <span>Wagenreihung (Fahrtrichtung links)</span>
+                        </span>
+                        <span class="text-[10.5px] text-dbTextMuted">Wagen antippen</span>
+                    </div>
+                    <div id="visual-train-strip" class="flex items-stretch gap-1.5 overflow-x-auto no-scrollbar py-1">
+                        <!-- Wird per JS befüllt -->
+                    </div>
+                </div>
+
+                <!-- Detaillierte Auslastungsliste pro Wagen -->
+                <div class="space-y-2">
+                    <h4 class="text-[13.5px] font-bold text-white px-0.5">Auslastung nach Wagen</h4>
+                    <div id="wagon-list-container" class="space-y-2">
+                        <!-- Wird per JS befüllt -->
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- =================================================================== -->
+            <!-- VIEW 2: KRISENMODUS                                                 -->
+            <!-- =================================================================== -->
+            <section id="view-krisenmodus" class="hidden px-4 pt-2 space-y-3">
+
+                <!-- Top Header Bar with Back Arrow + DB Logo + Krisenmodus -->
+                <div class="flex items-center justify-between pt-0.5 pb-0.5">
+                    <button onclick="switchMainTab('buchen')" aria-label="Zurück" class="p-1.5 -ml-1.5 text-white hover:bg-white/10 rounded-full transition">
+                        <i data-lucide="chevron-left" class="w-6 h-6"></i>
+                    </button>
+                    <div class="flex flex-col items-center">
+                        <div class="bg-white border-[2px] border-[#EC0016] rounded-[4px] px-1.5 py-0.2 leading-none mb-1 shadow-sm">
+                            <span class="text-[#EC0016] font-black text-[13px] tracking-tighter">DB</span>
+                        </div>
+                        <span data-i18n="nav_crisis" class="text-[15px] font-bold text-white tracking-tight">Krisenmodus</span>
+                    </div>
+                    <div class="w-7"></div>
+                </div>
+
+                <!-- Red Alert Banner -->
+                <div class="bg-[#A81B24] rounded-xl p-3.5 shadow-md space-y-2.5">
+                    <div onclick="openCrisisSubtab('uebersicht')" class="cursor-pointer flex items-center justify-between">
+                        <div class="flex items-start space-x-3 pr-2">
+                            <i data-lucide="alert-triangle" class="w-7 h-7 text-white shrink-0 mt-0.5 stroke-[2]"></i>
+                            <div>
+                                <h2 data-i18n="banner_title" class="text-[14.5px] font-bold text-white leading-snug">Aktuelle Störung – Cyberangriff</h2>
+                                <p id="crisis-banner-subtext" class="simplifiable-text text-[12px] text-white/95 leading-snug mt-0.5">
+                                    Aktuell sind digitale Systeme der Deutschen Bahn eingeschränkt. Es kann zu Ausfällen, Verzögerungen und fehlenden Informationen kommen.
+                                </p>
+                            </div>
+                        </div>
+                        <i data-lucide="chevron-right" class="w-5 h-5 text-white/90 shrink-0"></i>
+                    </div>
+                    <div class="pt-2 border-t border-white/20 flex items-center justify-between gap-2">
+                        <button onclick="speakSpecificText(document.getElementById('crisis-banner-subtext').innerText)" class="inline-flex items-center space-x-1.5 text-[11px] font-bold bg-black/25 hover:bg-black/40 text-white px-2.5 py-1 rounded-lg transition">
+                            <i data-lucide="volume-2" class="w-3.5 h-3.5"></i>
+                            <span data-i18n="listen_card">Vorlesen</span>
+                        </button>
+                        <button onclick="toggleSimpleLanguage()" class="inline-flex items-center space-x-1.5 text-[11px] font-bold bg-white text-[#12161E] hover:bg-white/90 px-2.5 py-1 rounded-lg transition">
+                            <i data-lucide="sparkles" class="w-3.5 h-3.5 text-[#EC0016]"></i>
+                            <span class="simplify-card-btn-text" data-i18n="simplify_card">Text vereinfachen</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Timestamp -->
+                <p data-i18n="last_updated" class="text-center text-[11.5px] text-dbTextMuted">
+                    Letzte Aktualisierung: So. 29. Nov., 10:15 Uhr
+                </p>
+
+                <!-- Segmented Pill Navigation Bar -->
+                <div class="bg-[#1B212B] border border-[#2E3646] rounded-xl p-0.5 grid grid-cols-5 text-[10.5px] font-semibold">
+                    <button onclick="openCrisisSubtab('uebersicht')" id="subtab-btn-uebersicht" data-i18n="tab_overview" class="py-2 px-1 rounded-[9px] text-white/85 hover:text-white transition truncate">
+                        Übersicht
+                    </button>
+                    <button onclick="openCrisisSubtab('hilfe')" id="subtab-btn-hilfe" data-i18n="tab_help" class="py-2 px-1 rounded-[9px] bg-[#E6E8EC] text-[#12161E] font-bold shadow transition truncate">
+                        Hilfe & Videos
+                    </button>
+                    <button onclick="openCrisisSubtab('routen')" id="subtab-btn-routen" data-i18n="tab_routes" class="py-2 px-1 rounded-[9px] text-white/85 hover:text-white transition truncate">
+                        Alternativrouten
+                    </button>
+                    <button onclick="openCrisisSubtab('chat')" id="subtab-btn-chat" data-i18n="tab_chat" class="py-2 px-1 rounded-[9px] text-white/85 hover:text-white transition truncate">
+                        KI-Chat
+                    </button>
+                    <button onclick="openCrisisSubtab('mitarbeitende')" id="subtab-btn-mitarbeitende" class="py-2 px-1 rounded-[9px] text-white/85 hover:text-white transition flex items-center justify-center gap-0.5 truncate">
+                        <span data-i18n="tab_staff">Mitarbeitende</span>
+                        <i id="staff-lock-icon" data-lucide="lock" class="w-2.5 h-2.5 inline shrink-0"></i>
+                    </button>
+                </div>
+
+                <!-- =============================================================== -->
+                <!-- SUB-TAB A: HILFE & VIDEOS                                       -->
+                <!-- =============================================================== -->
+                <div id="crisis-subtab-hilfe" class="space-y-4 pt-1">
+                    <div>
+                        <h3 data-i18n="explainer_videos" class="text-[17px] font-bold text-white">Erklärvideos</h3>
+                        <p data-i18n="explainer_sub" class="text-[12.5px] text-dbTextMuted">Kurz, verständlich und situationsbezogen.</p>
+                    </div>
+
+                    <!-- Video List -->
+                    <div class="space-y-2.5">
+                        <!-- Video 1 -->
+                        <div onclick="playExplainerVideo(getLocalizedVideo(1).title, '0:57', getLocalizedVideo(1).body)" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-2.5 flex items-center justify-between cursor-pointer transition">
+                            <div class="flex items-center space-x-3">
+                                <div class="relative w-[108px] h-[62px] rounded-lg overflow-hidden bg-gradient-to-br from-[#1B3B6F] via-[#2B589C] to-[#8EA8C3] shrink-0 border border-white/10 flex items-center justify-center">
+                                    <div class="absolute inset-0 opacity-30 bg-[radial-gradient(#fff_1px,transparent_1px)] [background-size:8px_8px]"></div>
+                                    <div class="w-8 h-8 rounded-full bg-black/75 flex items-center justify-center text-white shadow-md">
+                                        <i data-lucide="play" class="w-3.5 h-3.5 fill-current ml-0.5"></i>
+                                    </div>
+                                    <span class="absolute bottom-1 right-1 bg-black/80 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">0:57</span>
+                                </div>
+                                <div class="pr-1">
+                                    <h4 data-i18n="vid1_title" class="text-[13.5px] font-bold text-white leading-tight">Was tun bei Systemausfall?</h4>
+                                    <p data-i18n="vid1_sub" class="text-[11.5px] text-dbTextMuted leading-snug mt-1">Die wichtigsten Schritte für Reisende – einfach erklärt.</p>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/70 shrink-0"></i>
+                        </div>
+
+                        <!-- Video 2 -->
+                        <div onclick="playExplainerVideo(getLocalizedVideo(2).title, '0:45', getLocalizedVideo(2).body)" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-2.5 flex items-center justify-between cursor-pointer transition">
+                            <div class="flex items-center space-x-3">
+                                <div class="relative w-[108px] h-[62px] rounded-lg overflow-hidden bg-gradient-to-r from-[#5B6472] via-[#8E96A4] to-[#424954] shrink-0 border border-white/10 flex items-center justify-center">
+                                    <div class="absolute left-3 inset-y-1 w-6 bg-[#EC0016] rounded-sm flex items-start justify-center pt-1 font-serif font-bold text-white text-xs">i</div>
+                                    <div class="w-8 h-8 rounded-full bg-black/75 flex items-center justify-center text-white shadow-md z-10">
+                                        <i data-lucide="play" class="w-3.5 h-3.5 fill-current ml-0.5"></i>
+                                    </div>
+                                    <span class="absolute bottom-1 right-1 bg-black/80 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">0:45</span>
+                                </div>
+                                <div class="pr-1">
+                                    <h4 data-i18n="vid2_title" class="text-[13.5px] font-bold text-white leading-tight">Wo erhalte ich Informationen?</h4>
+                                    <p data-i18n="vid2_sub" class="text-[11.5px] text-dbTextMuted leading-snug mt-1">Alternative Informationswege am Bahnhof.</p>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/70 shrink-0"></i>
+                        </div>
+
+                        <!-- Video 3 -->
+                        <div onclick="playExplainerVideo(getLocalizedVideo(3).title, '0:52', getLocalizedVideo(3).body)" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-2.5 flex items-center justify-between cursor-pointer transition">
+                            <div class="flex items-center space-x-3">
+                                <div class="relative w-[108px] h-[62px] rounded-lg overflow-hidden bg-gradient-to-br from-[#6E5D4F] via-[#3A434E] to-[#1D242E] shrink-0 border border-white/10 flex items-center justify-center">
+                                    <div class="w-8 h-8 rounded-full bg-black/75 flex items-center justify-center text-white shadow-md">
+                                        <i data-lucide="play" class="w-3.5 h-3.5 fill-current ml-0.5"></i>
+                                    </div>
+                                    <span class="absolute bottom-1 right-1 bg-black/80 text-white text-[10px] font-bold px-1.5 py-0.5 rounded">0:52</span>
+                                </div>
+                                <div class="pr-1">
+                                    <h4 data-i18n="vid3_title" class="text-[13.5px] font-bold text-white leading-tight">Verhalten bei längeren Ausfällen</h4>
+                                    <p data-i18n="vid3_sub" class="text-[11.5px] text-dbTextMuted leading-snug mt-1">Tipps für Wartezeiten, Anschluss und Weiterreise.</p>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/70 shrink-0"></i>
+                        </div>
+                    </div>
+
+                    <!-- Weitere Hilfen -->
+                    <div class="pt-1 space-y-2.5">
+                        <h3 data-i18n="more_help" class="text-[17px] font-bold text-white">Weitere Hilfen</h3>
+                        <div class="grid grid-cols-3 gap-2.5">
+                            <button onclick="openOfflineChecklist()" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3 flex flex-col items-center justify-center text-center space-y-2 transition">
+                                <i data-lucide="download" class="w-5 h-5 text-white"></i>
+                                <span data-i18n="offline_checklist" class="text-[11.5px] font-semibold text-white leading-tight">Offline-Checkliste</span>
+                            </button>
+                            <button onclick="openEmergencyPoints()" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3 flex flex-col items-center justify-center text-center space-y-2 transition">
+                                <i data-lucide="map-pin" class="w-5 h-5 text-white"></i>
+                                <span data-i18n="emergency_points" class="text-[11.5px] font-semibold text-white leading-tight">Notfall-Anlaufstellen</span>
+                            </button>
+                            <button onclick="openFaqModal()" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3 flex flex-col items-center justify-center text-center space-y-2 transition">
+                                <i data-lucide="file-text" class="w-5 h-5 text-white"></i>
+                                <span data-i18n="faq_btn" class="text-[11.5px] font-semibold text-white leading-tight">Häufige Fragen (FAQ)</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Alternativrouten Action Card -->
+                    <div onclick="openCrisisSubtab('routen')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3.5 flex items-center justify-between cursor-pointer transition">
+                        <div class="flex items-center space-x-3.5">
+                            <div class="w-10 h-10 rounded-lg bg-[#262E3B] flex items-center justify-center text-white shrink-0">
+                                <i data-lucide="git-commit-horizontal" class="w-6 h-6 -rotate-45"></i>
+                            </div>
+                            <div>
+                                <h4 data-i18n="alt_routes_title" class="text-[14.5px] font-bold text-white">Alternativrouten</h4>
+                                <p data-i18n="alt_routes_sub" class="text-[12px] text-dbTextMuted">Alternative Verbindungen für Ihre Reise finden.</p>
+                            </div>
+                        </div>
+                        <i data-lucide="chevron-right" class="w-5 h-5 text-white/80"></i>
+                    </div>
+
+                    <!-- KI-Chat Red-Outlined Action Card -->
+                    <div onclick="openCrisisSubtab('chat')" class="bg-gradient-to-r from-[#2D1820] to-[#1C222D] hover:brightness-110 border border-[#B0303B] rounded-xl p-3.5 flex items-center justify-between cursor-pointer transition shadow">
+                        <div class="flex items-center space-x-3.5">
+                            <div class="w-10 h-10 rounded-lg bg-white/5 flex items-center justify-center text-white shrink-0">
+                                <i data-lucide="bot" class="w-7 h-7"></i>
+                            </div>
+                            <div>
+                                <h4 data-i18n="ai_chat_title" class="text-[14.5px] font-bold text-white">KI-Chat</h4>
+                                <p data-i18n="ai_chat_sub" class="text-[12px] text-white/85 leading-snug">Stellen Sie Ihre Frage zur aktuellen Situation – schnell und zuverlässig.</p>
+                            </div>
+                        </div>
+                        <i data-lucide="chevron-right" class="w-5 h-5 text-white/80 shrink-0"></i>
+                    </div>
+                </div>
+
+
+                <!-- =============================================================== -->
+                <!-- SUB-TAB B: ALTERNATIVROUTEN                                     -->
+                <!-- =============================================================== -->
+                <div id="crisis-subtab-routen" class="hidden space-y-3 pt-1">
+                    <div>
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="alert-triangle" class="w-4 h-4 text-[#EC0016]"></i>
+                            <span data-i18n="nav_crisis" class="text-[15px] font-bold text-white border-b-2 border-[#E0535C] pb-0.5">Krisenmodus</span>
+                        </div>
+                        <p data-i18n="alt_routes_header_sub" class="text-[12.5px] text-dbTextMuted mt-1">Alternative Routen bei Störung</p>
+                    </div>
+
+                    <!-- Origin -> Destination Pill -->
+                    <div class="bg-[#1C222D] border border-[#2C3442] rounded-xl px-4 py-2.5 flex items-center justify-between">
+                        <div class="flex items-center space-x-3 text-[15px] font-bold text-white">
+                            <span id="alt-from">Hamburg Hbf</span>
+                            <i data-lucide="arrow-right" class="w-4 h-4 text-white/80"></i>
+                            <span id="alt-to">Harburg</span>
+                        </div>
+                        <button onclick="swapAltStations()" class="w-8 h-8 rounded-full bg-[#2B3340] hover:bg-[#374152] flex items-center justify-center text-white transition">
+                            <i data-lucide="arrow-up-down" class="w-3.5 h-3.5"></i>
+                        </button>
+                    </div>
+
+                    <!-- LIVE-KARTE SVG -->
+                    <div class="relative rounded-xl overflow-hidden border border-[#2C3442] bg-[#18202B] h-[165px]">
+                        <svg viewBox="0 0 360 165" class="w-full h-full">
+                            <path d="M-10,95 Q80,85 150,115 T370,110 L370,132 Q240,138 150,132 T-10,115 Z" fill="#1E334D" opacity="0.85"/>
+                            <path d="M40,120 Q120,145 210,135 T370,145 L370,158 Q210,150 110,155 T40,135 Z" fill="#1E334D" opacity="0.65"/>
+
+                            <path d="M30,165 L75,65 L120,10" stroke="#3D4654" stroke-width="2.5" fill="none"/>
+                            <path d="M90,45 L175,18 L245,0" stroke="#3D4654" stroke-width="2.5" fill="none"/>
+                            <path d="M180,68 L280,55 L355,35" stroke="#3D4654" stroke-width="2.5" fill="none"/>
+                            <path d="M205,142 L290,95 L360,92" stroke="#3D4654" stroke-width="2.5" fill="none"/>
+                            <path d="M95,140 L185,142" stroke="#3D4654" stroke-width="2.5" fill="none"/>
+
+                            <!-- Gestörte Strecke -->
+                            <path d="M90,45 C90,85 105,105 135,118 L148,142" stroke="#D9434E" stroke-width="2.5" stroke-dasharray="5,4" fill="none"/>
+                            <circle cx="115" cy="96" r="7" fill="#EC0016" stroke="#FFFFFF" stroke-width="1.2"/>
+                            <path d="M112.5,93.5 L117.5,98.5 M117.5,93.5 L112.5,98.5" stroke="#FFFFFF" stroke-width="1.6" stroke-linecap="round"/>
+
+                            <!-- Empfohlene Route (S3) -->
+                            <path d="M90,45 Q130,68 175,68 L192,98 L205,142" stroke="#64D838" stroke-width="4.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+
+                            <circle cx="90" cy="45" r="5.5" fill="#FFFFFF" stroke="#12161E" stroke-width="2.5"/>
+                            <circle cx="175" cy="68" r="4" fill="#FFFFFF" stroke="#12161E" stroke-width="1.5"/>
+                            <circle cx="192" cy="98" r="4" fill="#FFFFFF" stroke="#12161E" stroke-width="1.5"/>
+                            <circle cx="205" cy="142" r="5.5" fill="#FFFFFF" stroke="#12161E" stroke-width="2.5"/>
+
+                            <text x="85" y="33" fill="#FFFFFF" font-size="11.5" font-weight="700">Hamburg Hbf</text>
+                            <rect x="122" y="45" width="24" height="14" rx="7" fill="#4E9E2D"/>
+                            <text x="134" y="55" fill="#FFFFFF" font-size="9" font-weight="800" text-anchor="middle">S3</text>
+                            <text x="183" y="64" fill="#E2E8F0" font-size="9.5" font-weight="600">Berliner Tor</text>
+                            <text x="200" y="99" fill="#E2E8F0" font-size="9.5" font-weight="600">Wilhelmsburg</text>
+                            <text x="215" y="146" fill="#FFFFFF" font-size="11.5" font-weight="700">Harburg</text>
+                        </svg>
+
+                        <div class="absolute top-2.5 left-2.5 bg-[#1A2029]/90 border border-[#323B49] rounded-lg px-2.5 py-1 flex items-center space-x-1.5 text-[11px] font-semibold text-white">
+                            <i data-lucide="map" class="w-3.5 h-3.5 text-white/80"></i>
+                            <span data-i18n="live_map">Live-Karte</span>
+                        </div>
+
+                        <div class="absolute top-2.5 right-2.5 bg-[#161B24]/90 border border-[#2D3543] rounded-lg px-2.5 py-1.5 text-[9.5px] space-y-1">
+                            <div class="flex items-center space-x-1.5">
+                                <span class="w-3.5 h-1 rounded-full bg-[#64D838]"></span>
+                                <span class="text-white font-medium">Empfohlene Route (S3)</span>
+                            </div>
+                            <div class="flex items-center space-x-1.5">
+                                <span class="w-3.5 h-0.5 bg-[#6E7785]"></span>
+                                <span class="text-dbTextMuted">Weitere Verbindungen</span>
+                            </div>
+                            <div class="flex items-center space-x-1.5">
+                                <span class="w-3.5 border-t border-dashed border-[#D9434E]"></span>
+                                <span class="text-dbTextMuted">Aktuell gestört</span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Compact Störung Box -->
+                    <div class="rounded-xl bg-[#47181E] border border-[#962933] p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-2">
+                                <i data-lucide="alert-triangle" class="w-4 h-4 text-[#F25561]"></i>
+                                <span data-i18n="current_disruption" class="text-[13.5px] font-bold text-white">Aktuelle Störung</span>
+                            </div>
+                            <span class="text-[11px] text-white/75">10:18</span>
+                        </div>
+                        <p id="routen-crisis-desc" class="simplifiable-text text-[11.5px] text-white/90 leading-snug">
+                            Aufgrund eines Cybervorfalls sind Fahrgastinformationen eingeschränkt. Nutzen Sie alternative Routen und prüfen Sie die Lage regelmäßig.
+                        </p>
+                        <div class="flex items-center gap-2 pt-0.5">
+                            <button onclick="speakSpecificText(document.getElementById('routen-crisis-desc').innerText)" class="inline-flex items-center space-x-1 text-[10.5px] font-semibold bg-black/30 text-white px-2 py-1 rounded-md">
+                                <i data-lucide="volume-2" class="w-3 h-3 text-[#55B83C]"></i>
+                                <span data-i18n="listen_card">Vorlesen</span>
+                            </button>
+                            <button onclick="toggleSimpleLanguage()" class="inline-flex items-center space-x-1 text-[10.5px] font-semibold bg-amber-400/20 text-amber-300 px-2 py-1 rounded-md">
+                                <i data-lucide="sparkles" class="w-3 h-3"></i>
+                                <span class="simplify-card-btn-text" data-i18n="simplify_card">Text vereinfachen</span>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 3 Filter Buttons -->
+                    <div class="grid grid-cols-3 gap-2 text-[11px] font-medium">
+                        <button onclick="showToast('Filter aktiv: Nur verifizierte Verbindungen')" class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-2 flex items-center space-x-1.5 text-left text-white">
+                            <i data-lucide="shield" class="w-4 h-4 text-white/80 shrink-0"></i>
+                            <span class="leading-tight">Nur verlässliche Verbindungen</span>
+                        </button>
+                        <button onclick="showToast('Sortiert nach: Wenig Umstiege')" class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-2 flex items-center space-x-1.5 text-left text-white">
+                            <i data-lucide="git-commit-horizontal" class="w-4 h-4 text-white/80 shrink-0 -rotate-45"></i>
+                            <span class="leading-tight">Wenig Umstiege</span>
+                        </button>
+                        <button onclick="showToast('Live-Daten aktualisiert')" class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-2 flex items-center justify-center space-x-1.5 text-white hover:bg-[#252C38]">
+                            <i data-lucide="refresh-cw" class="w-3.5 h-3.5 text-white/80"></i>
+                            <span>Aktualisieren</span>
+                        </button>
+                    </div>
+
+                    <!-- Route Card 1: Empfohlene Route S3 -->
+                    <div onclick="openInfoModal('S3 Richtung Stade (Empfohlene Route)', 'Abfahrt: 10:24 Uhr Hamburg Hbf (Gleis 3)\nAnkunft: 10:36 Uhr Harburg\nStatus: Verifiziert & pünktlich. Ticket ohne Aufpreis gültig.')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3 space-y-2.5 cursor-pointer transition">
+                        <span class="inline-block bg-[#E2858E] text-[#1A1012] text-[10.5px] font-extrabold px-2.5 py-0.5 rounded-full">
+                            Empfohlene Route
+                        </span>
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-3">
+                                <span class="bg-[#4E9E2D] text-white font-extrabold text-[12px] px-2.5 py-0.5 rounded-full">S3</span>
+                                <div>
+                                    <p class="text-[14px] font-bold text-white leading-tight">S3 Richtung Stade</p>
+                                    <p class="text-[12px] text-dbTextMuted">Hamburg Hbf <strong class="text-white">10:24</strong> → Harburg <strong class="text-white">10:36</strong></p>
+                                    <div class="flex items-center space-x-3 text-[11px] text-dbTextMuted mt-1">
+                                        <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> 12 Min.</span>
+                                        <span>|</span>
+                                        <span>0 Umstiege</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/70"></i>
+                        </div>
+                        <div class="bg-[#262D39] rounded-lg px-2.5 py-1.5 flex items-center space-x-2 text-[11.5px] text-white/90">
+                            <span class="w-4 h-4 rounded-full bg-[#55B83C] text-black flex items-center justify-center">
+                                <i data-lucide="check" class="w-3 h-3 stroke-[3]"></i>
+                            </span>
+                            <span>Direktverbindung</span>
+                        </div>
+                    </div>
+
+                    <!-- Route Card 2: Alternative 2 -->
+                    <div onclick="openInfoModal('Alternative 2: U2 + S31', 'U2 ab Hamburg Hbf (10:21) bis Berliner Tor, dort Umstieg in S31 bis Harburg (10:41). CrowdSafe meldet geringe Auslastung.')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3 space-y-2.5 cursor-pointer transition">
+                        <span class="inline-block bg-[#353D4B] text-white/90 text-[10.5px] font-bold px-2.5 py-0.5 rounded-full">
+                            Alternative 2
+                        </span>
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-2.5">
+                                <div class="flex items-center space-x-1 shrink-0">
+                                    <span class="bg-[#D92929] text-white font-extrabold text-[11px] px-2 py-0.5 rounded">U2</span>
+                                    <span class="text-xs text-dbTextMuted">+</span>
+                                    <span class="bg-[#4E9E2D] text-white font-extrabold text-[11px] px-2 py-0.5 rounded-full">S31</span>
+                                </div>
+                                <div>
+                                    <p class="text-[13.5px] font-bold text-white leading-tight">U2 bis Berliner Tor, weiter S31</p>
+                                    <p class="text-[11.5px] text-dbTextMuted">Hamburg Hbf <strong class="text-white">10:21</strong> → Harburg <strong class="text-white">10:41</strong></p>
+                                    <div class="flex items-center space-x-3 text-[11px] text-dbTextMuted mt-1">
+                                        <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> 20 Min.</span>
+                                        <span>|</span>
+                                        <span>1 Umstieg</span>
+                                    </div>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/70"></i>
+                        </div>
+                        <div class="bg-[#262D39] rounded-lg px-2.5 py-1.5 flex items-center space-x-2 text-[11.5px] text-white/90">
+                            <i data-lucide="users" class="w-4 h-4 text-white/80"></i>
+                            <span>Weniger Auslastung</span>
+                        </div>
+                    </div>
+
+                    <!-- Route Card 3: Alternative 3 -->
+                    <div onclick="openInfoModal('Alternative 3: Bus X30 + RB31', 'Expressbus X30 ab Hbf/Steintorwall (10:26), Weiterfahrt mit RB31 bis Harburg (10:48).')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3 space-y-2.5 cursor-pointer transition">
+                        <span class="inline-block bg-[#353D4B] text-white/90 text-[10.5px] font-bold px-2.5 py-0.5 rounded-full">
+                            Alternative 3
+                        </span>
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-2 shrink-0">
+                                <i data-lucide="bus" class="w-4 h-4 text-white/85"></i>
+                                <span class="bg-[#8E24AA] text-white font-extrabold text-[11px] px-2 py-0.5 rounded-full">X30</span>
+                                <span class="text-xs text-dbTextMuted">+</span>
+                                <span class="bg-[#4E9E2D] text-white font-extrabold text-[11px] px-2 py-0.5 rounded-full">RB31</span>
+                            </div>
+                            <div class="flex-1 pl-2">
+                                <p class="text-[13.5px] font-bold text-white leading-tight">Bus X30 + RB31</p>
+                                <p class="text-[11.5px] text-dbTextMuted">Hamburg Hbf <strong class="text-white">10:26</strong> → Harburg <strong class="text-white">10:48</strong></p>
+                                <div class="flex items-center space-x-3 text-[11px] text-dbTextMuted mt-1">
+                                    <span class="flex items-center gap-1"><i data-lucide="clock" class="w-3 h-3"></i> 22 Min.</span>
+                                    <span>|</span>
+                                    <span>1 Umstieg</span>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/70"></i>
+                        </div>
+                        <div class="bg-[#262D39] rounded-lg px-2.5 py-1.5 flex items-center space-x-2 text-[11.5px] text-white/90">
+                            <i data-lucide="info" class="w-4 h-4 text-white/80"></i>
+                            <span>Falls S-Bahn überlastet</span>
+                        </div>
+                    </div>
+
+                    <!-- Hinweis Footer -->
+                    <div class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-3 flex items-center space-x-2.5 text-[11.5px] text-white/90">
+                        <i data-lucide="info" class="w-4 h-4 text-white shrink-0"></i>
+                        <span><strong>Hinweis:</strong> Bitte beachten Sie Durchsagen und Informationen vor Ort.</span>
+                    </div>
+                </div>
+
+
+                <!-- =============================================================== -->
+                <!-- SUB-TAB C: ÜBERSICHT (DB-TrustCheck & Verifizierter Status)     -->
+                <!-- =============================================================== -->
+                <div id="crisis-subtab-uebersicht" class="hidden space-y-4 pt-1">
+                    <!-- DB-TrustCheck Fake-News Scanner -->
+                    <div class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-3.5 space-y-3">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-2">
+                                <div class="w-7 h-7 rounded-lg bg-[#EC0016]/20 text-[#EC0016] flex items-center justify-center">
+                                    <i data-lucide="shield-check" class="w-4 h-4"></i>
+                                </div>
+                                <div>
+                                    <h3 class="text-[14.5px] font-bold text-white">DB-TrustCheck</h3>
+                                    <p class="text-[11px] text-dbTextMuted">Echtheitsprüfung für Meldungen & Screenshots</p>
+                                </div>
+                            </div>
+                            <span class="text-[10px] font-bold uppercase px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-400">KI aktiv</span>
+                        </div>
+
+                        <textarea id="trustcheck-text" rows="2" class="w-full bg-[#12161E] border border-[#2F3746] rounded-lg p-2.5 text-[12.5px] text-white placeholder-dbTextMuted focus:outline-none focus:border-[#EC0016]" placeholder="Verdächtige Social-Media-Meldung einfügen..."></textarea>
+
+                        <div class="flex flex-wrap gap-1.5">
+                            <button onclick="fillTrustExample('fake')" class="text-[10.5px] bg-[#252C38] hover:bg-[#313A4A] text-white/90 px-2.5 py-1 rounded-md">Beispiel: „Kundendaten gestohlen“</button>
+                            <button onclick="fillTrustExample('true')" class="text-[10.5px] bg-[#252C38] hover:bg-[#313A4A] text-white/90 px-2.5 py-1 rounded-md">Beispiel: „Zugbindung aufgehoben“</button>
+                        </div>
+
+                        <button onclick="executeTrustCheck()" class="w-full py-2.5 rounded-lg bg-[#EC0016] hover:bg-[#C90012] text-white font-bold text-[13px] transition">
+                            Meldung gegen DB-Leitstelle prüfen
+                        </button>
+
+                        <div id="trustcheck-output" class="hidden rounded-lg p-3 text-[12px]"></div>
+                    </div>
+
+                    <!-- Verifizierte System-Status-Karten -->
+                    <div class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-3.5 space-y-2.5">
+                        <div class="flex items-center space-x-2">
+                            <i data-lucide="check-circle-2" class="w-4 h-4 text-[#55B83C]"></i>
+                            <h3 class="text-[14.5px] font-bold text-white">Verifizierter Leitstellen-Status</h3>
+                        </div>
+                        <div class="space-y-2 text-[12px]">
+                            <div class="bg-[#12161E] p-2.5 rounded-lg border border-[#2F3746] flex justify-between items-center">
+                                <span class="text-white/90">S-Bahn & Regionalverkehr</span>
+                                <span class="text-[#55B83C] font-bold">Stabil (Ersatzplan)</span>
+                            </div>
+                            <div class="bg-[#12161E] p-2.5 rounded-lg border border-[#2F3746] flex justify-between items-center">
+                                <span class="text-white/90">Kundendaten & Zahlungssysteme</span>
+                                <span class="text-[#55B83C] font-bold">Isoliert & geschützt</span>
+                            </div>
+                            <div class="bg-[#12161E] p-2.5 rounded-lg border border-[#2F3746] flex justify-between items-center">
+                                <span class="text-white/90">Bahnhofs-Anzeigetafeln</span>
+                                <span class="text-amber-400 font-bold">Eingeschränkt</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+
+                <!-- =============================================================== -->
+                <!-- SUB-TAB D: KI-CHAT                                              -->
+                <!-- =============================================================== -->
+                <div id="crisis-subtab-chat" class="hidden space-y-3 pt-1">
+                    <div class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-3 flex items-center space-x-2.5">
+                        <div class="w-8 h-8 rounded-full bg-[#EC0016] flex items-center justify-center text-white shrink-0">
+                            <i data-lucide="bot" class="w-4 h-4"></i>
+                        </div>
+                        <div>
+                            <p class="text-[13px] font-bold text-white">DB Navigator KI-Assistent</p>
+                            <p class="text-[11px] text-[#55B83C]">● Verbunden mit verifizierter Leitstelle</p>
+                        </div>
+                    </div>
+
+                    <div id="chat-messages" class="space-y-2.5 max-h-[290px] overflow-y-auto no-scrollbar pr-0.5">
+                        <div class="bg-[#1C222D] border border-[#2C3442] rounded-2xl rounded-tl-sm p-3 text-[12.5px] text-white/95 leading-snug">
+                            Guten Tag! Aufgrund der aktuellen IT-Störung beantworte ich Ihre Fragen ausschließlich auf Basis geprüfter DB-Leitstellendaten. Wie kann ich helfen?
+                        </div>
+                    </div>
+
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="sendQuickChat('Gilt mein Ticket weiterhin?')" class="text-[11px] bg-[#252C38] hover:bg-[#323B4B] border border-[#364052] px-2.5 py-1.5 rounded-full text-white">Gilt mein Ticket weiterhin?</button>
+                        <button onclick="sendQuickChat('Sind meine Kundendaten sicher?')" class="text-[11px] bg-[#252C38] hover:bg-[#323B4B] border border-[#364052] px-2.5 py-1.5 rounded-full text-white">Sind meine Kundendaten sicher?</button>
+                    </div>
+
+                    <div class="flex items-center space-x-2 pt-1">
+                        <input id="chat-input" type="text" placeholder="Frage stellen..." onkeydown="if(event.key==='Enter') sendChatInput()" class="flex-1 bg-[#1C222D] border border-[#2F3746] rounded-xl px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-[#EC0016]">
+                        <button onclick="sendChatInput()" aria-label="Senden" class="w-10 h-10 rounded-xl bg-[#EC0016] hover:bg-[#C90012] flex items-center justify-center text-white shrink-0">
+                            <i data-lucide="send" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+
+                <!-- =============================================================== -->
+                <!-- SUB-TAB E: MITARBEITENDE (Login + Cyber Alerts & Schulungen)    -->
+                <!-- =============================================================== -->
+                <div id="crisis-subtab-mitarbeitende" class="hidden space-y-3.5 pt-1">
+
+                    <!-- STATE 1: LOGIN GATE -->
+                    <div id="staff-login-gate" class="bg-[#1C222D] border border-[#2F3746] rounded-2xl p-4 space-y-4">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-xl bg-[#EC0016]/20 border border-[#EC0016]/40 text-[#EC0016] flex items-center justify-center shrink-0">
+                                <i data-lucide="lock" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <h3 class="text-[16px] font-bold text-white">Mitarbeitenden-Anmeldung</h3>
+                                <p class="text-[11.5px] text-dbTextMuted">Geschützter Bereich für DB-Personal & Krisenstab</p>
+                            </div>
+                        </div>
+
+                        <div class="space-y-2.5">
+                            <div>
+                                <label class="block text-[11px] font-semibold text-dbTextMuted mb-1">Personalnummer / DB-Kennung</label>
+                                <input id="staff-id-input" type="text" value="DB-849201" class="w-full bg-[#12161E] border border-[#2F3746] rounded-xl px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-[#EC0016]">
+                            </div>
+                            <div>
+                                <label class="block text-[11px] font-semibold text-dbTextMuted mb-1">Krisen-PIN / Passwort</label>
+                                <input id="staff-pin-input" type="password" value="••••••••" class="w-full bg-[#12161E] border border-[#2F3746] rounded-xl px-3.5 py-2.5 text-[13px] text-white focus:outline-none focus:border-[#EC0016]">
+                            </div>
+                        </div>
+
+                        <button onclick="loginStaff()" class="w-full py-3 rounded-xl bg-[#EC0016] hover:bg-[#C90012] text-white font-bold text-[13.5px] shadow-lg transition">
+                            Demo-Login: Als Mitarbeitende anmelden
+                        </button>
+                    </div>
+
+                    <!-- STATE 2: LOGGED IN STAFF VIEW -->
+                    <div id="staff-authenticated-content" class="hidden space-y-3.5">
+
+                        <div class="flex items-start justify-between">
+                            <div class="flex items-start space-x-3">
+                                <i data-lucide="users" class="w-7 h-7 text-white shrink-0 mt-0.5"></i>
+                                <div>
+                                    <h3 class="text-[17px] font-bold text-white leading-tight">Mitarbeitendenmodus</h3>
+                                    <p class="text-[12px] text-dbTextMuted leading-snug mt-0.5">
+                                        Interne Informationen, Anweisungen und Unterstützung für den Krisenfall.
+                                    </p>
+                                </div>
+                            </div>
+                            <button onclick="logoutStaff()" class="text-[10.5px] bg-[#252C38] hover:bg-[#313A4A] text-dbTextMuted px-2 py-1 rounded-lg shrink-0">
+                                Abmelden
+                            </button>
+                        </div>
+
+                        <!-- LIVE CYBER-WARNMELDUNG AUF KUNDENINFORMATIONEN -->
+                        <div id="staff-cyber-alert-card" class="rounded-xl bg-[#38161C] border border-[#EC0016] animate-pulse-border p-3.5 space-y-2.5">
+                            <div class="flex items-center justify-between">
+                                <span class="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#FF5A67]">
+                                    <span class="w-2 h-2 rounded-full bg-[#EC0016] animate-ping"></span>
+                                    Cyber-Warnmeldung • Kundendaten
+                                </span>
+                                <span id="cyber-alert-status-badge" class="text-[10px] font-bold px-2 py-0.5 rounded bg-[#EC0016] text-white">Reaktion nötig</span>
+                            </div>
+                            <p class="text-[13px] font-bold text-white leading-snug">
+                                Verdächtige API-Zugriffe auf Kunden-Buchungsdaten & Phishing-Welle erkannt
+                            </p>
+                            <p id="staff-cyber-desc" class="simplifiable-text text-[11.5px] text-white/85 leading-snug">
+                                Angreifer versuchen über gefälschte Erstattungs-Links Kunden-Logins abzugreifen. Bitte Schutzmaßnahme bestätigen:
+                            </p>
+                            <div id="cyber-action-buttons" class="grid grid-cols-2 gap-2 pt-0.5">
+                                <button onclick="mitigateCyberThreat('API-Zugriff isoliert & 2FA-Schutz aktiviert')" class="bg-[#EC0016] hover:bg-[#C90012] text-white text-[11.5px] font-bold py-2 px-2.5 rounded-lg transition">
+                                    API-Zugriff isolieren
+                                </button>
+                                <button onclick="mitigateCyberThreat('Phishing-Warnung in Kunden-App freigegeben')" class="bg-[#252C38] hover:bg-[#323B4B] border border-[#3E4859] text-white text-[11.5px] font-semibold py-2 px-2.5 rounded-lg transition">
+                                    Warnung freigeben
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- 4 Action Cards -->
+                        <div class="space-y-2.5">
+                            <div onclick="openStaffDrawer('anweisungen')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3.5 flex items-center justify-between cursor-pointer transition">
+                                <div class="flex items-center space-x-3.5">
+                                    <i data-lucide="clipboard-check" class="w-6 h-6 text-white shrink-0"></i>
+                                    <div>
+                                        <h4 class="text-[14.5px] font-bold text-white">Handlungsanweisungen</h4>
+                                        <p class="text-[12px] text-dbTextMuted leading-snug">Schritt-für-Schritt Maßnahmen im aktuellen Krisenfall.</p>
+                                    </div>
+                                </div>
+                                <i data-lucide="chevron-right" class="w-4 h-4 text-white/75 shrink-0"></i>
+                            </div>
+
+                            <div onclick="openStaffDrawer('durchsagen')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3.5 flex items-center justify-between cursor-pointer transition">
+                                <div class="flex items-center space-x-3.5">
+                                    <i data-lucide="megaphone" class="w-6 h-6 text-white shrink-0"></i>
+                                    <div>
+                                        <h4 class="text-[14.5px] font-bold text-white">Kommunikation & Durchsagen</h4>
+                                        <p class="text-[12px] text-dbTextMuted leading-snug">Freigegebene Texte, Aushänge und Lautsprecherdurchsagen.</p>
+                                    </div>
+                                </div>
+                                <i data-lucide="chevron-right" class="w-4 h-4 text-white/75 shrink-0"></i>
+                            </div>
+
+                            <div onclick="openStaffDrawer('schulungen')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3.5 flex items-center justify-between cursor-pointer transition">
+                                <div class="flex items-center space-x-3.5">
+                                    <i data-lucide="book-open" class="w-6 h-6 text-white shrink-0"></i>
+                                    <div>
+                                        <div class="flex items-center space-x-2">
+                                            <h4 class="text-[14.5px] font-bold text-white">Schulungen & Vorbereitung</h4>
+                                            <span id="training-badge" class="text-[10px] font-bold bg-[#55B83C]/20 text-[#55B83C] px-1.5 py-0.5 rounded">2/3</span>
+                                        </div>
+                                        <p class="text-[12px] text-dbTextMuted leading-snug">Kurze Trainings und Merkblätter für verschiedene Szenarien.</p>
+                                    </div>
+                                </div>
+                                <i data-lucide="chevron-right" class="w-4 h-4 text-white/75 shrink-0"></i>
+                            </div>
+
+                            <div onclick="openStaffDrawer('kontakte')" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3.5 flex items-center justify-between cursor-pointer transition">
+                                <div class="flex items-center space-x-3.5">
+                                    <i data-lucide="phone" class="w-6 h-6 text-white shrink-0"></i>
+                                    <div>
+                                        <h4 class="text-[14.5px] font-bold text-white">Notfallkontakte</h4>
+                                        <p class="text-[12px] text-dbTextMuted leading-snug">Wichtige Ansprechpartner und Eskalationswege.</p>
+                                    </div>
+                                </div>
+                                <i data-lucide="chevron-right" class="w-4 h-4 text-white/75 shrink-0"></i>
+                            </div>
+                        </div>
+
+                        <!-- Aktuelle Lage für Mitarbeitende -->
+                        <div class="pt-1 space-y-2">
+                            <h3 class="text-[16px] font-bold text-white">Aktuelle Lage für Mitarbeitende</h3>
+                            <div class="bg-[#1A212C] border border-[#4E698A] rounded-xl p-3.5 flex items-start space-x-3">
+                                <i data-lucide="info" class="w-5 h-5 text-white shrink-0 mt-0.5"></i>
+                                <ul class="text-[12px] text-white/90 space-y-1.5 list-disc pl-3.5 leading-snug">
+                                    <li>Betroffene Systeme: Fahrgastinformation, Buchung, Anzeigen</li>
+                                    <li>Betroffene Standorte: bundesweit</li>
+                                    <li>Aktuelle Maßnahme: Analoge Information (Aushänge, Lautsprecher) aktivieren</li>
+                                </ul>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+            </section>
+
+
+            <!-- =================================================================== -->
+            <!-- VIEW 3: UMGEBUNG (Bahnhof & CrowdSafe-Menschensteuerung)            -->
+            <!-- =================================================================== -->
+            <section id="view-umgebung-legacy" class="hidden px-4 pt-3 space-y-4">
+                <div class="flex items-center justify-between">
+                    <div>
+                        <h2 data-i18n="env_title" class="text-[19px] font-bold text-white">Umgebung & Bahnhof</h2>
+                        <p class="text-[12.5px] text-dbTextMuted">Hamburg Hbf • CrowdSafe & Notfallpunkte</p>
+                    </div>
+                    <span class="px-2.5 py-1 rounded-full bg-[#1C222D] border border-[#2F3746] text-[11px] font-semibold text-[#55B83C]">● Live</span>
+                </div>
+
+                <!-- CrowdSafe Bahnsteig-Auslastung -->
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-3.5 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-[14.5px] font-bold text-white flex items-center gap-2">
+                            <i data-lucide="users" class="w-4 h-4 text-[#55B83C]"></i>
+                            <span>CrowdSafe – Bahnsteig-Auslastung</span>
+                        </h3>
+                    </div>
+                    <div class="space-y-2.5 text-[12px]">
+                        <div class="bg-[#12161E] p-2.5 rounded-lg border border-[#2F3746]">
+                            <div class="flex justify-between font-semibold mb-1">
+                                <span>Gleis 13/14 (Fernverkehr)</span>
+                                <span class="text-[#F25561]">Hoch (84%) – Ausweichen</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-[#252C38] rounded-full overflow-hidden">
+                                <div class="bg-[#EC0016] h-full w-[84%]"></div>
+                            </div>
+                        </div>
+                        <div class="bg-[#12161E] p-2.5 rounded-lg border border-[#2F3746]">
+                            <div class="flex justify-between font-semibold mb-1">
+                                <span>Gleis 3/4 (S3 Richtung Harburg)</span>
+                                <span class="text-[#55B83C]">Gering (28%) – Sicher</span>
+                            </div>
+                            <div class="w-full h-1.5 bg-[#252C38] rounded-full overflow-hidden">
+                                <div class="bg-[#55B83C] h-full w-[28%]"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-xl p-3.5 space-y-2.5">
+                    <h3 class="text-[14px] font-bold text-white">Sichere Wartebereiche & Ausweichwege</h3>
+                    <div class="space-y-2 text-[12.5px]">
+                        <div class="flex items-center justify-between bg-[#12161E] p-2.5 rounded-lg">
+                            <span>Wandelhalle Nord / DB Info</span>
+                            <span class="text-[#55B83C] font-semibold">Frei begehbar</span>
+                        </div>
+                        <div class="flex items-center justify-between bg-[#12161E] p-2.5 rounded-lg">
+                            <span>S-Bahn Tunnel Gleis 3/4</span>
+                            <span class="text-[#55B83C] font-semibold">Normalbetrieb</span>
+                        </div>
+                        <div class="flex items-center justify-between bg-[#12161E] p-2.5 rounded-lg">
+                            <span>Notfall-Anlaufstelle Gleis 7/8</span>
+                            <span class="text-white font-semibold">Personal besetzt</span>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- =================================================================== -->
+            <!-- VIEW 4: REISEN (Offline-Backup-QR & Verbindungsstatus)              -->
+            <!-- =================================================================== -->
+            <section id="view-reisen" class="hidden px-4 pt-3 space-y-4">
+                <div>
+                    <h2 data-i18n="trips_title" class="text-[19px] font-bold text-white">Meine Reisen</h2>
+                    <p class="text-[12.5px] text-dbTextMuted">Aktuelle Fahrkarte, Reservierung & Echtzeit-Hinweise</p>
+                </div>
+
+                <div class="bg-[#1C222D] border border-[#2F3746] rounded-2xl p-4 space-y-3 shadow-lg">
+                    <div class="flex items-center justify-between">
+                        <span class="bg-[#55B83C]/20 text-[#55B83C] text-[11px] font-bold px-2.5 py-0.5 rounded-full">Zugbindung aufgehoben</span>
+                        <span class="text-[11px] text-dbTextMuted">2. Klasse • 1 Pers.</span>
+                    </div>
+                    <div>
+                        <p class="text-[16px] font-bold text-white">Münster(Westf)Hbf → Harburg</p>
+                        <p class="text-[12.5px] text-dbTextMuted">So. 29. Nov. • Gültig auf allen Ausweichrouten (inkl. S3)</p>
+                        <div class="mt-2 inline-flex items-center gap-2 bg-[#12161E] border border-[#2F3746] rounded-lg px-2.5 py-1 text-[11.5px] text-white/90">
+                            <i data-lucide="armchair" class="w-3.5 h-3.5 text-[#55B83C]"></i>
+                            <span>Empfohlener Einstieg: <strong>Wagen 5 (Sektor E)</strong></span>
+                        </div>
+                    </div>
+                        <div class="bg-white rounded-xl p-3 flex items-center justify-between text-[#12161E]">
+                        <div>
+                            <p class="text-[11px] font-bold uppercase text-gray-500">Digitales Ticket (Offline-fähig)</p>
+                            <p class="text-[14px] font-black tracking-wider">DB-NV-8941-OK</p>
+                            <p class="text-[10.5px] text-emerald-700 font-semibold">✓ Im DB Navigator gespeichert</p>
+                        </div>
+                        <div class="w-14 h-14 bg-[#12161E] p-1.5 rounded-lg grid grid-cols-3 gap-0.5">
+                            <div class="bg-white"></div><div class="bg-transparent"></div><div class="bg-white"></div>
+                            <div class="bg-transparent"></div><div class="bg-white"></div><div class="bg-transparent"></div>
+                            <div class="bg-white"></div><div class="bg-white"></div><div class="bg-white"></div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+
+
+            <!-- =================================================================== -->
+            <!-- VIEW 5: PROFIL (Konto, Barrierefreiheit & PWA-Installationsguide)   -->
+            <!-- =================================================================== -->
+            <section id="view-profil" class="hidden px-4 pt-3 space-y-4">
+                <div>
+                    <h2 data-i18n="profile_title" class="text-[19px] font-bold text-white">Profil & Zugänge</h2>
+                    <p class="text-[12.5px] text-dbTextMuted">DB Navigator Rollen-, Barrierefreiheits- & App-Einstellungen</p>
+                </div>
+
+                <!-- Kunden-Konto Card -->
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-3">
+                            <div class="w-10 h-10 rounded-full bg-[#2B3340] flex items-center justify-center text-white font-bold">MS</div>
+                            <div>
+                                <p class="text-[14.5px] font-bold text-white">Maria Schmidt</p>
+                                <p class="text-[11.5px] text-dbTextMuted">Kundenkonto • BahnBonus Silber</p>
+                            </div>
+                        </div>
+                        <span class="text-[11px] font-bold text-[#55B83C]">Aktiv</span>
+                    </div>
+                    <div class="bg-[#12161E] rounded-xl p-2.5 text-[11.5px] text-white/85 flex items-center space-x-2">
+                        <i data-lucide="shield-check" class="w-4 h-4 text-[#55B83C] shrink-0"></i>
+                        <span>Kundendaten sind durch End-to-End-Schutz gegen unbefugte Zugriffe gesichert.</span>
+                    </div>
+                </div>
+
+                <!-- Barrierefreiheits-Einstellungen Card -->
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-2xl p-4 space-y-3">
+                    <h3 class="text-[14.5px] font-bold text-white flex items-center gap-2">
+                        <i data-lucide="accessibility" class="w-4 h-4 text-amber-400"></i>
+                        <span>Barrierefreiheit & Sprache</span>
+                    </h3>
+                    <div class="flex items-center justify-between text-[12.5px]">
+                        <span class="text-white/90">Leichte Sprache (Text vereinfachen)</span>
+                        <button onclick="toggleSimpleLanguage()" class="px-3 py-1.5 rounded-lg bg-[#252C38] hover:bg-[#313A4A] text-amber-300 font-bold text-xs">
+                            Umschalten
+                        </button>
+                    </div>
+                    <div class="flex items-center justify-between text-[12.5px]">
+                        <span class="text-white/90">Aktuelle Seite vorlesen</span>
+                        <button onclick="toggleReadAloud()" class="px-3 py-1.5 rounded-lg bg-[#252C38] hover:bg-[#313A4A] text-[#55B83C] font-bold text-xs">
+                            Vorlesen starten
+                        </button>
+                    </div>
+                </div>
+
+                <!-- PWA Installation Card -->
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <div class="flex items-center space-x-2.5">
+                            <div class="w-9 h-9 rounded-xl bg-[#55B83C]/20 text-[#55B83C] flex items-center justify-center">
+                                <i data-lucide="smartphone" class="w-5 h-5"></i>
+                            </div>
+                            <div>
+                                <p class="text-[14.5px] font-bold text-white">Als Handy-App installieren</p>
+                                <p id="sw-status-text" class="text-[11px] text-dbTextMuted">PWA-Modus & Offline-Cache bereit</p>
+                            </div>
+                        </div>
+                    </div>
+                    <button onclick="openInstallModal()" class="w-full py-2.5 rounded-xl bg-[#252C38] hover:bg-[#323B4B] border border-[#3E4859] text-white font-bold text-[13px] transition">
+                        Anleitung: Zum Startbildschirm hinzufügen
+                    </button>
+                </div>
+
+                <!-- Mitarbeitenden-Login Card -->
+                <div class="bg-[#1C222D] border border-[#2C3442] rounded-2xl p-4 space-y-3">
+                    <div class="flex items-center space-x-2.5">
+                        <div class="w-9 h-9 rounded-xl bg-[#EC0016]/20 text-[#EC0016] flex items-center justify-center">
+                            <i data-lucide="badge-check" class="w-5 h-5"></i>
+                        </div>
+                        <div>
+                            <p class="text-[14.5px] font-bold text-white">Mitarbeitenden-Portal</p>
+                            <p id="profile-staff-status" class="text-[11.5px] text-dbTextMuted">Nicht angemeldet</p>
+                        </div>
+                    </div>
+                    <button onclick="openCrisisSubtab('mitarbeitende')" class="w-full py-2.5 rounded-xl bg-[#EC0016] hover:bg-[#C90012] text-white font-bold text-[13px] transition">
+                        Zum Mitarbeitenden-Login & Dashboard
+                    </button>
+                </div>
+            </section>
+
+        </main>
+
+
+        <!-- =================================================================== -->
+        <!-- FLOATING PILL BOTTOM NAVIGATION BAR                                 -->
+        <!-- =================================================================== -->
+        <div dir="ltr" class="safe-bottom-nav absolute inset-x-3 z-30">
+            <nav class="bg-[#1B212B]/95 backdrop-blur-md border border-[#323B49] rounded-full p-1.5 grid grid-cols-5 items-center shadow-[0_10px_30px_rgba(0,0,0,0.65)]">
+                <button onclick="switchMainTab('buchen')" id="nav-buchen" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-full bg-[#363E4B] text-white transition">
+                    <i data-lucide="route" class="w-5 h-5"></i>
+                    <span data-i18n="nav_book" class="text-[10px] font-semibold mt-0.5">Buchen</span>
+                </button>
+
+                <button onclick="switchMainTab('umgebung')" id="nav-umgebung" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-full text-white/85 hover:text-white transition">
+                    <i data-lucide="map-pin" class="w-5 h-5"></i>
+                    <span data-i18n="nav_nearby" class="text-[10px] font-medium mt-0.5">Umgebung</span>
+                </button>
+
+                <button onclick="switchMainTab('reisen')" id="nav-reisen" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-full text-white/85 hover:text-white transition">
+                    <i data-lucide="ticket" class="w-5 h-5"></i>
+                    <span data-i18n="nav_trips" class="text-[10px] font-medium mt-0.5">Reisen</span>
+                </button>
+
+                <button onclick="switchMainTab('krisenmodus')" id="nav-krisenmodus" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-full text-[#F04452] transition">
+                    <i data-lucide="alert-triangle" class="w-5 h-5"></i>
+                    <span data-i18n="nav_crisis" class="text-[10px] font-semibold mt-0.5">Krisenmodus</span>
+                </button>
+
+                <button onclick="switchMainTab('profil')" id="nav-profil" class="nav-btn flex flex-col items-center justify-center py-1.5 rounded-full text-white/85 hover:text-white transition">
+                    <i data-lucide="contact" class="w-5 h-5"></i>
+                    <span data-i18n="nav_profile" class="text-[10px] font-medium mt-0.5">Profil</span>
+                </button>
+            </nav>
+        </div>
+
+
+        <!-- =================================================================== -->
+        <!-- INTERACTIVE MODAL / BOTTOM SHEET                                    -->
+        <!-- =================================================================== -->
+        <div id="phone-modal" class="hidden absolute inset-0 z-40 bg-black/75 backdrop-blur-xs flex items-end justify-center p-3">
+            <div class="bg-[#1C222D] border border-[#364052] rounded-3xl w-full p-5 space-y-4 shadow-2xl mb-3 max-h-[84%] overflow-y-auto no-scrollbar">
+                <div class="flex items-start justify-between">
+                    <h4 id="modal-title" class="text-[16px] font-bold text-white pr-2"></h4>
+                    <button onclick="closePhoneModal()" aria-label="Schließen" class="w-7 h-7 rounded-full bg-[#2B3340] flex items-center justify-center text-white shrink-0">
+                        <i data-lucide="x" class="w-4 h-4"></i>
+                    </button>
+                </div>
+                <div id="modal-body" class="text-[13px] text-white/90 space-y-3 leading-relaxed"></div>
+                <button onclick="closePhoneModal()" class="w-full py-2.5 rounded-xl bg-[#2B3340] hover:bg-[#384252] text-white font-semibold text-[13px]">
+                    Schließen
+                </button>
+            </div>
+        </div>
+
+        <!-- IN-APP TOAST -->
+        <div id="phone-toast" class="pointer-events-none opacity-0 transition-opacity duration-300 absolute top-14 inset-x-4 z-50 bg-[#252C38]/95 border border-[#3E4859] text-white text-[12px] font-medium px-3.5 py-2.5 rounded-xl shadow-xl flex items-center space-x-2">
+            <i data-lucide="check-circle-2" class="w-4 h-4 text-[#55B83C] shrink-0"></i>
+            <span id="phone-toast-text"></span>
+        </div>
+
+    </div>
+
+    <script>
+        lucide.createIcons();
+
+        // =========================================================================
+        // 1. DYNAMISCHES PWA-MANIFEST & SERVICE WORKER REGISTRIERUNG
+        // =========================================================================
+        let deferredInstallPrompt = null;
+
+        (function initPWA() {
+            // SVG App Icon im DB-Rot (#EC0016) als Data-URI für Manifest & Apple Touch Icon
+            const svgIcon = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512"><rect width="512" height="512" rx="112" fill="#EC0016"/><rect x="64" y="136" width="384" height="240" rx="36" fill="#FFFFFF"/><text x="256" y="312" font-family="Arial,Helvetica,sans-serif" font-weight="900" font-size="168" fill="#EC0016" text-anchor="middle" letter-spacing="-8">DB</text></svg>`;
+            const iconDataUrl = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svgIcon);
+
+            const appleIconLink = document.getElementById('apple-touch-icon-link');
+            if (appleIconLink) appleIconLink.href = iconDataUrl;
+
+            const manifestObj = {
+                name: 'DB Navigator',
+                short_name: 'DB Navigator',
+                description: 'DB Navigator – Reise-App der Deutschen Bahn mit integriertem Krisen- & Sicherheitsmodus',
+                start_url: '.',
+                display: 'standalone',
+                background_color: '#12161E',
+                theme_color: '#12161E',
+                orientation: 'portrait',
+                icons: [
+                    { src: iconDataUrl, sizes: '192x192', type: 'image/svg+xml', purpose: 'any maskable' },
+                    { src: iconDataUrl, sizes: '512x512', type: 'image/svg+xml', purpose: 'any maskable' }
+                ]
+            };
+
+            try {
+                const manifestBlob = new Blob([JSON.stringify(manifestObj)], { type: 'application/manifest+json' });
+                const manifestUrl = URL.createObjectURL(manifestBlob);
+                document.getElementById('pwa-manifest-link').href = manifestUrl;
+            } catch (e) {}
+
+            // Inline Service Worker für Offline-Caching (sofern über HTTPS oder Localhost geladen)
+            if ('serviceWorker' in navigator && (location.protocol === 'https:' || location.hostname === 'localhost')) {
+                const swCode = `
+                    const CACHE_NAME = 'db-navigator-v1';
+                    self.addEventListener('install', (event) => {
+                        self.skipWaiting();
+                        event.waitUntil(
+                            caches.open(CACHE_NAME).then((cache) => cache.addAll(['./']).catch(() => {}))
+                        );
+                    });
+                    self.addEventListener('activate', (event) => {
+                        event.waitUntil(self.clients.claim());
+                    });
+                    self.addEventListener('fetch', (event) => {
+                        event.respondWith(
+                            fetch(event.request).catch(() => caches.match(event.request))
+                        );
+                    });
+                `;
+                try {
+                    const swBlob = new Blob([swCode], { type: 'application/javascript' });
+                    const swUrl = URL.createObjectURL(swBlob);
+                    navigator.serviceWorker.register(swUrl).then(() => {
+                        const swText = document.getElementById('sw-status-text');
+                        if (swText) swText.innerText = 'Service Worker aktiv • Offline-fähig';
+                    }).catch(() => {});
+                } catch (e) {}
+            }
+
+            // Browser Install Prompt abfangen (Android Chrome / Desktop Edge/Chrome)
+            window.addEventListener('beforeinstallprompt', (e) => {
+                e.preventDefault();
+                deferredInstallPrompt = e;
+            });
+
+            // Online / Offline Status-Überwachung
+            function updateNetworkStatus() {
+                const online = navigator.onLine;
+                const pill = document.getElementById('pwa-status-pill');
+                const dot = document.getElementById('network-dot');
+                if (pill) {
+                    pill.innerText = online ? 'Online' : 'Offline-Modus';
+                    pill.className = online
+                        ? 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-400'
+                        : 'text-[10px] font-semibold px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300';
+                }
+                if (dot) {
+                    dot.className = online
+                        ? 'absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-[#55B83C] ring-2 ring-[#181E28]'
+                        : 'absolute -top-0.5 -right-0.5 w-2 h-2 rounded-full bg-amber-400 ring-2 ring-[#181E28]';
+                }
+            }
+            window.addEventListener('online', updateNetworkStatus);
+            window.addEventListener('offline', updateNetworkStatus);
+            updateNetworkStatus();
+        })();
+
+        function triggerNativeInstall() {
+            if (deferredInstallPrompt) {
+                deferredInstallPrompt.prompt();
+                deferredInstallPrompt.userChoice.then(() => {
+                    deferredInstallPrompt = null;
+                    closePhoneModal();
+                });
+            } else {
+                showToast('Nutzen Sie das Browser-Menü „Zum Startbildschirm hinzufügen“');
+            }
+        }
+
+        function openInstallModal() {
+            const installBtnHtml = deferredInstallPrompt
+                ? `<button onclick="triggerNativeInstall()" class="w-full py-2.5 rounded-xl bg-[#EC0016] hover:bg-[#C90012] text-white font-bold text-[13px] shadow">Jetzt direkt als App installieren</button>`
+                : '';
+
+            openModalRaw('DB Navigator auf dem Handy installieren', `
+                <div class="space-y-3">
+                    ${installBtnHtml}
+                    <div class="bg-[#12161E] border border-[#2F3746] rounded-xl p-3 space-y-1.5">
+                        <p class="font-bold text-white flex items-center gap-2">
+                            <span>🍎 iPhone / iPad (Safari)</span>
+                        </p>
+                        <ol class="list-decimal pl-4 text-[12px] text-white/85 space-y-1">
+                            <li>Diese Seite in <strong>Safari</strong> öffnen.</li>
+                            <li>Unten auf das <strong>Teilen-Symbol</strong> (Viereck mit Pfeil nach oben) tippen.</li>
+                            <li><strong>„Zum Home-Bildschirm“</strong> auswählen und oben rechts mit <strong>„Hinzufügen“</strong> bestätigen.</li>
+                        </ol>
+                    </div>
+                    <div class="bg-[#12161E] border border-[#2F3746] rounded-xl p-3 space-y-1.5">
+                        <p class="font-bold text-white flex items-center gap-2">
+                            <span>🤖 Android (Chrome)</span>
+                        </p>
+                        <ol class="list-decimal pl-4 text-[12px] text-white/85 space-y-1">
+                            <li>Oben rechts auf das <strong>Drei-Punkte-Menü (⋮)</strong> tippen.</li>
+                            <li><strong>„App installieren“</strong> oder <strong>„Zum Startbildschirm hinzufügen“</strong> wählen.</li>
+                            <li>Installation bestätigen – die App startet danach im Vollbild ohne Browserleiste.</li>
+                        </ol>
+                    </div>
+                </div>
+            `);
+        }
+
+        // =========================================================================
+        // 2. MEHRSPRACHIGKEIT, LEICHTE SPRACHE & VORLESEFUNKTION (TTS)
+        // =========================================================================
+        let isStaffLoggedIn = false;
+        let completedTrainings = 2;
+        let currentLang = 'de';
+        let isSimpleLanguage = false;
+        let isSpeaking = false;
+        let currentActiveTab = 'buchen';
+        let currentCrisisSubtab = 'hilfe';
+
+        const translations = {
+            de: {
+                speechLang: 'de-DE',
+                dir: 'ltr',
+                install_on_phone: 'Auf Handy installieren',
+                single_trip: 'Einfache Fahrt',
+                date_label: 'Datum',
+                passengers_label: 'Reisende, Fahrräder',
+                options_label: 'Optionen',
+                fastest_label: 'Schnellste Verbindungen anzeigen',
+                what_means: 'Was bedeutet das?',
+                search_btn: 'Suchen',
+                crisis_active_title: 'Krisenmodus aktiv',
+                important_info: 'Wichtige Informationen',
+                dticket_question: 'Sie besitzen ein Deutschland-Ticket?',
+                my_favorites: 'Meine Favoriten',
+                add_favorite: 'Favorit hinzufügen',
+                my_association: 'Mein Verbund',
+                association_desc: 'Vorgeschlagener Verkehrsverbund basierend auf Ihrem Standort.',
+                banner_title: 'Aktuelle Störung – Cyberangriff',
+                last_updated: 'Letzte Aktualisierung: So. 29. Nov., 10:15 Uhr',
+                tab_overview: 'Übersicht',
+                tab_help: 'Hilfe & Videos',
+                tab_routes: 'Alternativrouten',
+                tab_chat: 'KI-Chat',
+                tab_staff: 'Mitarbeitende',
+                explainer_videos: 'Erklärvideos',
+                explainer_sub: 'Kurz, verständlich und situationsbezogen.',
+                vid1_title: 'Was tun bei Systemausfall?',
+                vid1_sub: 'Die wichtigsten Schritte für Reisende – einfach erklärt.',
+                vid2_title: 'Wo erhalte ich Informationen?',
+                vid2_sub: 'Alternative Informationswege am Bahnhof.',
+                vid3_title: 'Verhalten bei längeren Ausfällen',
+                vid3_sub: 'Tipps für Wartezeiten, Anschluss und Weiterreise.',
+                more_help: 'Weitere Hilfen',
+                offline_checklist: 'Offline-Checkliste',
+                emergency_points: 'Notfall-Anlaufstellen',
+                faq_btn: 'Häufige Fragen (FAQ)',
+                alt_routes_title: 'Alternativrouten',
+                alt_routes_sub: 'Alternative Verbindungen für Ihre Reise finden.',
+                alt_routes_header_sub: 'Alternative Routen bei Störung',
+                live_map: 'Live-Karte',
+                ai_chat_title: 'KI-Chat',
+                ai_chat_sub: 'Stellen Sie Ihre Frage zur aktuellen Situation – schnell und zuverlässig.',
+                current_disruption: 'Aktuelle Störung',
+                env_title: 'Umgebung & Wagenreihung',
+                trips_title: 'Meine Reisen',
+                profile_title: 'Profil & Zugänge',
+                nav_book: 'Buchen',
+                nav_nearby: 'Umgebung',
+                nav_trips: 'Reisen',
+                nav_crisis: 'Krisenmodus',
+                nav_profile: 'Profil',
+                read_aloud: 'Vorlesen',
+                stop_reading: 'Stopp',
+                simplify_btn: 'Leichte Sprache',
+                simplified_active: 'Leicht ✓',
+                listen_card: 'Vorlesen',
+                simplify_card: 'Leichte Sprache',
+                normal_card: 'Standard-Deutsch',
+                buchen_standard: 'Beeinträchtigung der Fahrgastinformation durch einen Cybervorfall. Bitte bewahren Sie Ruhe.',
+                buchen_simple: '• Es gibt eine Computer-Störung bei der Bahn.\n• Manche Anzeigen funktionieren nicht.\n• Bitte bleiben Sie ruhig. Ihr Ticket bleibt gültig.',
+                banner_standard: 'Aktuell sind digitale Systeme der Deutschen Bahn eingeschränkt. Es kann zu Ausfällen, Verzögerungen und fehlenden Informationen kommen.',
+                banner_simple: '• Die Computer der Bahn sind gerade gestört.\n• Züge können später fahren.\n• Sie dürfen jeden Zug auf Ihrer Strecke nehmen.',
+                routen_standard: 'Aufgrund eines Cybervorfalls sind Fahrgastinformationen eingeschränkt. Nutzen Sie alternative Routen und prüfen Sie die Lage regelmäßig.',
+                routen_simple: '• Die Anzeigen am Gleis zeigen vielleicht falsche Zeiten.\n• Nehmen Sie die grüne S-Bahn S3 (fährt pünktlich).\n• Ihr Ticket gilt ohne Aufpreis.'
+            },
+            en: {
+                speechLang: 'en-US',
+                dir: 'ltr',
+                install_on_phone: 'Install on Phone',
+                single_trip: 'One-way trip',
+                date_label: 'Date',
+                passengers_label: 'Passengers, bicycles',
+                options_label: 'Options',
+                fastest_label: 'Show fastest connections',
+                what_means: 'What does this mean?',
+                search_btn: 'Search',
+                crisis_active_title: 'Crisis Mode Active',
+                important_info: 'Important Information',
+                dticket_question: 'Do you have a Deutschland-Ticket?',
+                my_favorites: 'My Favorites',
+                add_favorite: 'Add favorite',
+                my_association: 'My Transport Network',
+                association_desc: 'Suggested transport network based on your location.',
+                banner_title: 'Current Disruption – Cyberattack',
+                last_updated: 'Last updated: Sun, Nov 29, 10:15 AM',
+                tab_overview: 'Overview',
+                tab_help: 'Help & Videos',
+                tab_routes: 'Alt. Routes',
+                tab_chat: 'AI Chat',
+                tab_staff: 'Staff',
+                explainer_videos: 'Explainer Videos',
+                explainer_sub: 'Short, clear, and situation-specific.',
+                vid1_title: 'What to do during a system outage?',
+                vid1_sub: 'Key steps for travelers – explained simply.',
+                vid2_title: 'Where can I get information?',
+                vid2_sub: 'Alternative information channels at the station.',
+                vid3_title: 'Behavior during longer delays',
+                vid3_sub: 'Tips for waiting times, connections, and onward travel.',
+                more_help: 'Additional Help',
+                offline_checklist: 'Offline Checklist',
+                emergency_points: 'Emergency Points',
+                faq_btn: 'FAQ',
+                alt_routes_title: 'Alternative Routes',
+                alt_routes_sub: 'Find verified alternative connections for your trip.',
+                alt_routes_header_sub: 'Alternative routes during disruption',
+                live_map: 'Live Map',
+                ai_chat_title: 'AI Chat',
+                ai_chat_sub: 'Ask your question about the current situation – fast and reliable.',
+                current_disruption: 'Current Disruption',
+                env_title: 'Surroundings & Station',
+                trips_title: 'My Trips',
+                profile_title: 'Profile & Access',
+                nav_book: 'Book',
+                nav_nearby: 'Nearby',
+                nav_trips: 'Trips',
+                nav_crisis: 'Crisis Mode',
+                nav_profile: 'Profile',
+                read_aloud: 'Read aloud',
+                stop_reading: 'Stop',
+                simplify_btn: 'Simplify',
+                simplified_active: 'Simple ✓',
+                listen_card: 'Listen',
+                simplify_card: 'Simplify text',
+                normal_card: 'Show original',
+                buchen_standard: 'Passenger information is impaired due to a cyber incident. Please remain calm.',
+                buchen_simple: '• There is a computer issue at Deutsche Bahn.\n• Some screens are not working.\n• Stay calm. Your ticket is still valid.',
+                banner_standard: 'Digital systems of Deutsche Bahn are currently restricted. Cancellations, delays, and missing information may occur.',
+                banner_simple: '• Train computers have a technical problem.\n• Trains may be delayed.\n• You can take any alternative train on your route.',
+                routen_standard: 'Due to a cyber incident, passenger information is limited. Please use alternative routes and check updates regularly.',
+                routen_simple: '• Platform screens may not update.\n• Take the green S3 train (running on time).\n• Your ticket is valid at no extra cost.'
+            },
+            tr: {
+                speechLang: 'tr-TR',
+                dir: 'ltr',
+                install_on_phone: 'Telefona Yükle',
+                single_trip: 'Tek Yön',
+                date_label: 'Tarih',
+                passengers_label: 'Yolcular, bisikletler',
+                options_label: 'Seçenekler',
+                fastest_label: 'En hızlı bağlantıları göster',
+                what_means: 'Bu ne anlama geliyor?',
+                search_btn: 'Ara',
+                crisis_active_title: 'Kriz Modu Aktif',
+                important_info: 'Önemli Bilgiler',
+                dticket_question: 'Deutschland-Ticket biletiniz var mı?',
+                my_favorites: 'Favorilerim',
+                add_favorite: 'Favori ekle',
+                my_association: 'Ulaşım Ağım',
+                association_desc: 'Konumunuza göre önerilen ulaşım ağı.',
+                banner_title: 'Güncel Kesinti – Siber Saldırı',
+                last_updated: 'Son güncelleme: Paz, 29 Kas, 10:15',
+                tab_overview: 'Genel Bakış',
+                tab_help: 'Yardım & Video',
+                tab_routes: 'Alternatifler',
+                tab_chat: 'YZ Sohbet',
+                tab_staff: 'Personel',
+                explainer_videos: 'Açıklayıcı Videolar',
+                explainer_sub: 'Kısa, anlaşılır ve duruma özel.',
+                vid1_title: 'Sistem arızasında ne yapılmalı?',
+                vid1_sub: 'Yolcular için en önemli adımlar – basitçe açıklandı.',
+                vid2_title: 'Bilgiyi nereden alabilirim?',
+                vid2_sub: 'İstasyondaki alternatif bilgi kanalları.',
+                vid3_title: 'Uzun kesintilerde nasıl davranmalı?',
+                vid3_sub: 'Bekleme süreleri ve aktarmalar için ipuçları.',
+                more_help: 'Diğer Yardımlar',
+                offline_checklist: 'Çevrimdışı Liste',
+                emergency_points: 'Acil Noktalar',
+                faq_btn: 'SSS (FAQ)',
+                alt_routes_title: 'Alternatif Rotalar',
+                alt_routes_sub: 'Yolculuğunuz için alternatif bağlantılar bulun.',
+                alt_routes_header_sub: 'Kesinti sırasında alternatif rotalar',
+                live_map: 'Canlı Harita',
+                ai_chat_title: 'YZ Sohbet',
+                ai_chat_sub: 'Mevcut durumla ilgili sorunuzu sorun – hızlı ve güvenilir.',
+                current_disruption: 'Güncel Kesinti',
+                env_title: 'Çevre & İstasyon',
+                trips_title: 'Yolculuklarım',
+                profile_title: 'Profil & Erişim',
+                nav_book: 'Bilet Al',
+                nav_nearby: 'Çevre',
+                nav_trips: 'Yolculuklar',
+                nav_crisis: 'Kriz Modu',
+                nav_profile: 'Profil',
+                read_aloud: 'Sesli Oku',
+                stop_reading: 'Durdur',
+                simplify_btn: 'Basitleştir',
+                simplified_active: 'Basit Dil ✓',
+                listen_card: 'Dinle',
+                simplify_card: 'Metni basitleştir',
+                normal_card: 'Orijinal metin',
+                buchen_standard: 'Siber olay nedeniyle yolcu bilgilendirme sistemleri kısıtlıdır. Lütfen sakin olun.',
+                buchen_simple: '• Tren bilgisayarlarında arıza var.\n• Bazı ekranlar çalışmıyor.\n• Sakin olun. Biletiniz geçerlidir.',
+                banner_standard: 'Deutsche Bahn dijital sistemleri şu anda kısıtlıdır. Sefer iptalleri, gecikmeler ve eksik bilgiler yaşanabilir.',
+                banner_simple: '• Sistemlerde teknik arıza var.\n• Trenler gecikebilir.\n• Biletinizle alternatif trenlere binebilirsiniz.',
+                routen_standard: 'Siber olay nedeniyle yolcu bilgileri kısıtlıdır. Lütfen alternatif rotaları kullanın.',
+                routen_simple: '• Peron ekranları güncel olmayabilir.\n• Yeşil S3 trenini kullanın.\n• Ek ücret ödemezsiniz.'
+            },
+            ar: {
+                speechLang: 'ar-SA',
+                dir: 'rtl',
+                install_on_phone: 'تثبيت على الهاتف',
+                single_trip: 'ذهاب فقط',
+                date_label: 'التاريخ',
+                passengers_label: 'المسافرون والدراجات',
+                options_label: 'خيارات',
+                fastest_label: 'إظهار أسرع الرحلات',
+                what_means: 'ماذا يعني هذا؟',
+                search_btn: 'بحث',
+                crisis_active_title: 'وضع الأزمات نشط',
+                important_info: 'معلومات هامة',
+                dticket_question: 'هل لديك تذكرة ألمانيا (Deutschland-Ticket)؟',
+                my_favorites: 'المفضلة',
+                add_favorite: 'إضافة إلى المفضلة',
+                my_association: 'شبكة النقل المحلية',
+                association_desc: 'شبكة النقل المقترحة بناءً على موقعك الحالي.',
+                banner_title: 'عطل حالي – هجوم سيبراني',
+                last_updated: 'آخر تحديث: الأحد ٢٩ نوفمبر، ١٠:١٥',
+                tab_overview: 'نظرة عامة',
+                tab_help: 'مساعدة وفيديو',
+                tab_routes: 'مسارات بديلة',
+                tab_chat: 'محادثة ذكية',
+                tab_staff: 'الموظفون',
+                explainer_videos: 'فيديوهات توضيحية',
+                explainer_sub: 'قصيرة وواضحة ومناسبة للوضع الحالي.',
+                vid1_title: 'ماذا تفعل عند تعطل النظام؟',
+                vid1_sub: 'أهم الخطوات للمسافرين – مشروحة ببساطة.',
+                vid2_title: 'أين أحصل على المعلومات؟',
+                vid2_sub: 'طرق بديلة للحصول على المعلومات في المحطة.',
+                vid3_title: 'التصرف عند التأخير الطويل',
+                vid3_sub: 'نصائح لأوقات الانتظار ومواصلة السفر.',
+                more_help: 'مساعدات إضافية',
+                offline_checklist: 'قائمة بدون إنترنت',
+                emergency_points: 'نقاط الطوارئ',
+                faq_btn: 'الأسئلة الشائعة',
+                alt_routes_title: 'مسارات بديلة',
+                alt_routes_sub: 'ابحث عن رحلات بديلة موثوقة لرحلتك.',
+                alt_routes_header_sub: 'مسارات بديلة أثناء العطل',
+                live_map: 'خريطة حية',
+                ai_chat_title: 'محادثة الذكاء الاصطناعي',
+                ai_chat_sub: 'اطرح سؤالك حول الوضع الحالي – بسرعة وموثوقية.',
+                current_disruption: 'عطل حالي',
+                env_title: 'المحيط والمحطة',
+                trips_title: 'رحلاتي',
+                profile_title: 'الملف الشخصي',
+                nav_book: 'حجز',
+                nav_nearby: 'المحيط',
+                nav_trips: 'رحلاتي',
+                nav_crisis: 'وضع الأزمات',
+                nav_profile: 'الملف',
+                read_aloud: 'قراءة صوتية',
+                stop_reading: 'إيقاف',
+                simplify_btn: 'تبسيط النص',
+                simplified_active: 'نص مبسط ✓',
+                listen_card: 'استماع',
+                simplify_card: 'تبسيط النص',
+                normal_card: 'النص الأصلي',
+                buchen_standard: 'تتأثر معلومات الركاب بسبب حادث سيبراني. يرجى الحفاظ على الهدوء.',
+                buchen_simple: '• يوجد عطل في أجهزة الكمبيوتر بالقطارات.\n• بعض الشاشات لا تعمل.\n• ابقَ هادئاً. تذكرتك لا تزال صالحة.',
+                banner_standard: 'الأنظمة الرقمية للسكك الحديدية مقيدة حالياً. قد تحدث تأخيرات أو نقص في المعلومات.',
+                banner_simple: '• هناك مشكلة تقنية في النظام.\n• قد تتأخر بعض القطارات.\n• يمكنك استخدام أي قطار بديل بنفس التذكرة.',
+                routen_standard: 'بسبب الحادث السيبراني، معلومات الركاب محدودة. يرجى استخدام المسارات البديلة.',
+                routen_simple: '• قد لا تعمل شاشات الرصيف.\n• استخدم القطار الأخضر S3.\n• تذكرتك صالحة بدون رسوم إضافية.'
+            },
+            uk: {
+                speechLang: 'uk-UA',
+                dir: 'ltr',
+                install_on_phone: 'Встановити на телефон',
+                single_trip: 'В один бік',
+                date_label: 'Дата',
+                passengers_label: 'Пасажири, велосипеди',
+                options_label: 'Параметри',
+                fastest_label: 'Показувати найшвидші рейси',
+                what_means: 'Що це означає?',
+                search_btn: 'Пошук',
+                crisis_active_title: 'Кризовий режим активний',
+                important_info: 'Важлива інформація',
+                dticket_question: 'У вас є квиток Deutschland-Ticket?',
+                my_favorites: 'Мої обрані',
+                add_favorite: 'Додати до обраного',
+                my_association: 'Мій транспортний союз',
+                association_desc: 'Рекомендований транспортний союз на основі вашого місцезнаходження.',
+                banner_title: 'Поточний збій – Кібератака',
+                last_updated: 'Оновлено: Нд, 29 лист., 10:15',
+                tab_overview: 'Огляд',
+                tab_help: 'Допомога',
+                tab_routes: 'Маршрути',
+                tab_chat: 'ШІ-чат',
+                tab_staff: 'Персонал',
+                explainer_videos: 'Пояснювальні відео',
+                explainer_sub: 'Коротко, зрозуміло та по суті.',
+                vid1_title: 'Що робити при збої системи?',
+                vid1_sub: 'Найважливіші кроки для пасажирів – простими словами.',
+                vid2_title: 'Де отримати інформацію?',
+                vid2_sub: 'Альтернативні джерела інформації на вокзалі.',
+                vid3_title: 'Поведінка при тривалих затримках',
+                vid3_sub: 'Поради щодо очікування, пересадок та подальшої поїздки.',
+                more_help: 'Додаткова допомога',
+                offline_checklist: 'Офлайн-чекліст',
+                emergency_points: 'Пункти допомоги',
+                faq_btn: 'Часті запитання',
+                alt_routes_title: 'Альтернативні маршрути',
+                alt_routes_sub: 'Знайдіть надійні альтернативні рейси.',
+                alt_routes_header_sub: 'Альтернативні маршрути під час збою',
+                live_map: 'Жива карта',
+                ai_chat_title: 'ШІ-чат',
+                ai_chat_sub: 'Поставте запитання щодо поточної ситуації – швидко та надійно.',
+                current_disruption: 'Поточний збій',
+                env_title: 'Оточення та вокзал',
+                trips_title: 'Мої поїздки',
+                profile_title: 'Профіль та доступ',
+                nav_book: 'Квитки',
+                nav_nearby: 'Поруч',
+                nav_trips: 'Поїздки',
+                nav_crisis: 'Криза',
+                nav_profile: 'Профіль',
+                read_aloud: 'Озвучити',
+                stop_reading: 'Стоп',
+                simplify_btn: 'Спростити',
+                simplified_active: 'Просто ✓',
+                listen_card: 'Слухати',
+                simplify_card: 'Спростити текст',
+                normal_card: 'Оригінал',
+                buchen_standard: 'Інформування пасажирів обмежене через кіберінцидент. Будь ласка, зберігайте спокій.',
+                buchen_simple: '• У комп’ютерах залізниці стався збій.\n• Деякі екрани не працюють.\n• Зберігайте спокій. Ваш квиток дійсний.',
+                banner_standard: 'Цифрові системи Deutsche Bahn наразі обмежені. Можливі затримки та відсутність інформації.',
+                banner_simple: '• Зараз є технічний збій у системі.\n• Поїзди можуть запізнюватися.\n• Ви можете сісти на будь-який інший поїзд за вашим квитком.',
+                routen_standard: 'Через кіберінцидент інформація обмежена. Використовуйте альтернативні маршрути.',
+                routen_simple: '• Табло на платформі може не працювати.\n• Сідайте на зелену електричку S3.\n• Доплачувати за квиток не потрібно.'
+            }
+        };
+
+        function getLocalizedVideo(num) {
+            const t = translations[currentLang];
+            if (num === 1) {
+                return {
+                    title: t.vid1_title,
+                    body: isSimpleLanguage
+                        ? '• Bleiben Sie ruhig am Bahnsteig.\n• Ihr Ticket gilt für alle Züge.\n• Nutzen Sie die grüne Linie S3.'
+                        : 'Bleiben Sie ruhig am Bahnsteig. Ihr DB-Ticket ist automatisch für alle Züge freigegeben (Zugbindung aufgehoben). Nutzen Sie die grünen Alternativrouten im DB Navigator.'
+                };
+            } else if (num === 2) {
+                return {
+                    title: t.vid2_title,
+                    body: isSimpleLanguage
+                        ? '• Glauben Sie keinen Gerüchten im Internet.\n• Nutzen Sie den DB-TrustCheck in dieser App.\n• Fragen Sie am roten DB-Info-Punkt.'
+                        : 'Verlassen Sie sich bei Cyberstörungen nicht auf unbestätigte Social-Media-Gerüchte. Nutzen Sie den DB-TrustCheck in dieser App, die roten DB-Info-Säulen am Bahnhof oder das Zugpersonal.'
+                };
+            } else {
+                return {
+                    title: t.vid3_title,
+                    body: isSimpleLanguage
+                        ? '• Vermeiden Sie volle Bahnsteige.\n• Weichen Sie auf die S-Bahn oder Busse aus.\n• Die App zeigt freie Wartebereiche.'
+                        : 'Achten Sie auf die CrowdSafe-Hinweise zur Bahnsteig-Auslastung. Weichen Sie bei hohen Personenzahlen auf die empfohlenen Wartebereiche oder S-Bahn/Bus-Ersatzlinien aus.'
+                };
+            }
+        }
+
+        function openOfflineChecklist() {
+            const text = isSimpleLanguage
+                ? '• Ticket als Screenshot speichern.\n• Sie dürfen jeden Zug nehmen.\n• Grüne S-Bahn S3 nutzen.\n• Keine fremden Links anklicken.'
+                : '1. Digitales Ticket als Screenshot/Offline-Pass bereithalten.\n2. Zugbindung ist automatisch aufgehoben.\n3. Grüne Ausweichrouten (S-Bahn / Regionalverkehr) nutzen.\n4. Passwörter nur über offizielle DB-Apps eingeben.';
+            openInfoModal(translations[currentLang].offline_checklist, text);
+        }
+
+        function openEmergencyPoints() {
+            const text = isSimpleLanguage
+                ? '• DB Reisezentrum (große Halle)\n• DB Info an Gleis 7/8 und Gleis 13/14\n• Bahnhofsmission an Gleis 14\n• Bundespolizei am Ausgang Kirchenallee'
+                : '• DB Reisezentrum (Wandelhalle Nord, besetzt)\n• DB Info-Point Gleis 7/8 & Gleis 13/14\n• Bahnhofsmission (Gleis 14 Süd)\n• Bundespolizei Wache (Ausgang Kirchenallee)';
+            openInfoModal(translations[currentLang].emergency_points, text);
+        }
+
+        function openFaqModal() {
+            const text = isSimpleLanguage
+                ? '• Sind meine Daten sicher? Ja, Ihre Daten sind geschützt.\n• Muss ich ein neues Ticket kaufen? Nein, Ihr altes Ticket gilt weiter.'
+                : 'F: Sind meine Kundendaten sicher?\nA: Ja, Kundendatenbanken sind isoliert und geschützt.\n\nF: Muss ich ein neues Ticket kaufen?\nA: Nein, Ihre Fahrkarte gilt flexibel auf allen Alternativrouten.';
+            openInfoModal(translations[currentLang].faq_btn, text);
+        }
+
+        function applyLocalizationAndComplexity() {
+            const t = translations[currentLang];
+            const appShell = document.getElementById('app-shell');
+            const scrollContainer = document.getElementById('screen-scroll-container');
+
+            scrollContainer.setAttribute('dir', t.dir);
+
+            if (isSimpleLanguage) {
+                appShell.classList.add('simple-mode-active');
+                document.getElementById('btn-simplify').classList.add('bg-amber-400', 'text-black', 'border-amber-300');
+                document.getElementById('btn-simplify').classList.remove('bg-[#232A36]', 'text-white');
+                document.getElementById('simplify-label').innerText = t.simplified_active;
+                document.getElementById('simple-mode-pill').classList.remove('hidden');
+            } else {
+                appShell.classList.remove('simple-mode-active');
+                document.getElementById('btn-simplify').classList.remove('bg-amber-400', 'text-black', 'border-amber-300');
+                document.getElementById('btn-simplify').classList.add('bg-[#232A36]', 'text-white');
+                document.getElementById('simplify-label').innerText = t.simplify_btn;
+                document.getElementById('simple-mode-pill').classList.add('hidden');
+            }
+
+            document.querySelectorAll('[data-i18n]').forEach(el => {
+                const key = el.getAttribute('data-i18n');
+                if (t[key]) el.innerText = t[key];
+            });
+
+            document.querySelectorAll('.simplify-card-btn-text').forEach(el => {
+                el.innerText = isSimpleLanguage ? t.normal_card : t.simplify_card;
+            });
+
+            const buchenDesc = document.getElementById('buchen-crisis-desc');
+            const bannerDesc = document.getElementById('crisis-banner-subtext');
+            const routenDesc = document.getElementById('routen-crisis-desc');
+            const staffCyberDesc = document.getElementById('staff-cyber-desc');
+
+            if (buchenDesc) buchenDesc.innerText = isSimpleLanguage ? t.buchen_simple : t.buchen_standard;
+            if (bannerDesc) {
+                if (currentCrisisSubtab === 'mitarbeitende' && currentLang === 'de' && !isSimpleLanguage) {
+                    bannerDesc.innerText = 'Digitale Systeme der Deutschen Bahn sind eingeschränkt. Bitte beachten Sie die internen Anweisungen.';
+                } else {
+                    bannerDesc.innerText = isSimpleLanguage ? t.banner_simple : t.banner_standard;
+                }
+            }
+            if (routenDesc) routenDesc.innerText = isSimpleLanguage ? t.routen_simple : t.routen_standard;
+            if (staffCyberDesc) {
+                staffCyberDesc.innerText = isSimpleLanguage
+                    ? '• Betrüger schicken falsche SMS-Links an Kunden.\n• Bitte sofort API-Zugriff sperren oder Warnung senden.'
+                    : 'Angreifer versuchen über gefälschte Erstattungs-Links Kunden-Logins abzugreifen. Bitte Schutzmaßnahme bestätigen:';
+            }
+
+            renderTrainWagons();
+            document.getElementById('read-aloud-label').innerText = isSpeaking ? t.stop_reading : t.read_aloud;
+        }
+
+        function changeLanguage(lang) {
+            currentLang = lang;
+            if (isSpeaking) stopReadAloud();
+            applyLocalizationAndComplexity();
+            showToast(`Sprache: ${lang.toUpperCase()}`);
+        }
+
+        function toggleSimpleLanguage() {
+            isSimpleLanguage = !isSimpleLanguage;
+            applyLocalizationAndComplexity();
+            showToast(isSimpleLanguage ? 'Leichte Sprache aktiviert' : 'Standard-Deutsch aktiviert');
+        }
+
+        function speakSpecificText(text) {
+            if (!('speechSynthesis' in window)) {
+                showToast('Sprachausgabe wird in diesem Browser nicht unterstützt');
+                return;
+            }
+            window.speechSynthesis.cancel();
+            const utterance = new SpeechSynthesisUtterance(text);
+            utterance.lang = translations[currentLang].speechLang;
+            utterance.rate = isSimpleLanguage ? 0.88 : 1.0;
+
+            isSpeaking = true;
+            document.getElementById('audio-reader-banner').classList.remove('hidden');
+            document.getElementById('audio-reader-caption').innerText = text;
+            document.getElementById('read-aloud-waves').classList.remove('hidden');
+            document.getElementById('read-aloud-waves').classList.add('flex');
+            document.getElementById('read-aloud-label').innerText = translations[currentLang].stop_reading;
+
+            utterance.onend = () => stopReadAloud(true);
+            utterance.onerror = () => stopReadAloud(true);
+            window.speechSynthesis.speak(utterance);
+        }
+
+        function stopReadAloud(silent = false) {
+            if ('speechSynthesis' in window) {
+                window.speechSynthesis.cancel();
+            }
+            isSpeaking = false;
+            document.getElementById('audio-reader-banner').classList.add('hidden');
+            document.getElementById('read-aloud-waves').classList.add('hidden');
+            document.getElementById('read-aloud-waves').classList.remove('flex');
+            document.getElementById('read-aloud-label').innerText = translations[currentLang].read_aloud;
+            if (!silent) showToast('Vorlesen beendet');
+        }
+
+        function toggleReadAloud() {
+            if (isSpeaking) {
+                stopReadAloud();
+                return;
+            }
+            const t = translations[currentLang];
+            let textToRead = '';
+            if (currentActiveTab === 'buchen') {
+                textToRead = `${t.crisis_active_title}. ${document.getElementById('buchen-crisis-desc').innerText}`;
+            } else if (currentActiveTab === 'umgebung') {
+                const trainTitle = document.getElementById('wagon-train-title').innerText;
+                const advice = document.getElementById('wagon-crowdsafe-advice').innerText;
+                textToRead = `${trainTitle}. ${advice}`;
+            } else if (currentActiveTab === 'krisenmodus') {
+                textToRead = `${t.banner_title}. ${document.getElementById('crisis-banner-subtext').innerText}`;
+                if (currentCrisisSubtab === 'routen') {
+                    textToRead += ' Empfohlene Route: S3 Richtung Stade, Abfahrt 10 Uhr 24 ab Hamburg Hauptbahnhof.';
+                }
+            } else if (currentActiveTab === 'reisen') {
+                textToRead = 'Meine Reisen: Zugbindung ist aufgehoben. Ihr Ticket ist gültig auf allen Ausweichrouten.';
+            } else {
+                textToRead = `${t.banner_title}. ${t.banner_simple}`;
+            }
+            speakSpecificText(textToRead);
+        }
+
+        // =========================================================================
+        // 3. HAUPT- & KRISENMODUS-NAVIGATION SOWIE INTERAKTIONEN
+        // =========================================================================
+        function switchMainTab(tabName) {
+            currentActiveTab = tabName;
+            const views = ['buchen', 'umgebung', 'reisen', 'krisenmodus', 'profil'];
+            views.forEach(v => {
+                const el = document.getElementById(`view-${v}`);
+                if (el) el.classList.toggle('hidden', v !== tabName);
+            });
+
+            document.querySelectorAll('.nav-btn').forEach(btn => {
+                btn.classList.remove('bg-[#363E4B]', 'bg-[#6A1D24]', 'text-white');
+                if (btn.id === 'nav-krisenmodus') {
+                    btn.classList.add('text-[#F04452]');
+                } else {
+                    btn.classList.add('text-white/85');
+                }
+            });
+
+            const activeBtn = document.getElementById(`nav-${tabName}`);
+            if (activeBtn) {
+                if (tabName === 'krisenmodus') {
+                    activeBtn.classList.remove('text-[#F04452]');
+                    activeBtn.classList.add('bg-[#6A1D24]', 'text-white');
+                } else {
+                    activeBtn.classList.remove('text-white/85');
+                    activeBtn.classList.add('bg-[#363E4B]', 'text-white');
+                }
+            }
+
+            document.getElementById('screen-scroll-container').scrollTop = 0;
+            if (tabName === 'umgebung') {
+                renderTrainWagons();
+            }
+            lucide.createIcons();
+        }
+
+        function openCrisisSubtab(subtab) {
+            if (currentActiveTab !== 'krisenmodus') {
+                switchMainTab('krisenmodus');
+            }
+            currentCrisisSubtab = subtab;
+            const subtabs = ['uebersicht', 'hilfe', 'routen', 'chat', 'mitarbeitende'];
+            subtabs.forEach(st => {
+                const panel = document.getElementById(`crisis-subtab-${st}`);
+                const btn = document.getElementById(`subtab-btn-${st}`);
+                if (panel) panel.classList.toggle('hidden', st !== subtab);
+                if (btn) {
+                    if (st === subtab) {
+                        btn.className = 'py-2 px-1 rounded-[9px] bg-[#E6E8EC] text-[#12161E] font-bold shadow transition flex items-center justify-center gap-0.5 truncate';
+                    } else {
+                        btn.className = 'py-2 px-1 rounded-[9px] text-white/85 hover:text-white font-semibold transition flex items-center justify-center gap-0.5 truncate';
+                    }
+                }
+            });
+            applyLocalizationAndComplexity();
+            lucide.createIcons();
+        }
+
+        function swapBookStations() {
+            const fromEl = document.getElementById('book-from');
+            const toEl = document.getElementById('book-to');
+            const tmp = fromEl.value;
+            fromEl.value = toEl.value;
+            toEl.value = tmp;
+            showToast('Start und Ziel getauscht');
+        }
+
+        function swapAltStations() {
+            const fromEl = document.getElementById('alt-from');
+            const toEl = document.getElementById('alt-to');
+            const tmp = fromEl.innerText;
+            fromEl.innerText = toEl.innerText;
+            toEl.innerText = tmp;
+            showToast('Richtung aktualisiert');
+        }
+
+        function playExplainerVideo(title, duration, body) {
+            openModalRaw(`${title} (${duration})`, `
+                <div class="bg-gradient-to-br from-[#1B3B6F] to-[#12161E] border border-white/15 rounded-2xl p-4 text-center space-y-2">
+                    <div class="w-12 h-12 rounded-full bg-[#EC0016] text-white flex items-center justify-center mx-auto shadow-lg">
+                        <i data-lucide="play" class="w-5 h-5 fill-current ml-0.5"></i>
+                    </div>
+                    <p class="text-[11px] uppercase tracking-wider text-white/75 font-bold">Untertitel & Gebärdensprache aktiv • ${duration}</p>
+                </div>
+                <p class="simplifiable-text text-[13px] text-white/95 leading-relaxed">${body}</p>
+                <button onclick="speakSpecificText('${body.replace(/'/g, '')}')" class="inline-flex items-center space-x-1.5 text-[12px] font-bold bg-[#252C38] hover:bg-[#313A4A] text-white px-3 py-2 rounded-lg">
+                    <i data-lucide="volume-2" class="w-4 h-4 text-[#55B83C]"></i>
+                    <span>Inhalt vorlesen</span>
+                </button>
+            `);
+        }
+
+        function fillTrustExample(type) {
+            const input = document.getElementById('trustcheck-text');
+            if (type === 'fake') {
+                input.value = 'EILMELDUNG: Alle DB-Kundendaten und IBANs wurden gestohlen! Jetzt über db-erstattung-check.net neu einloggen!';
+            } else {
+                input.value = 'DB Info: Aufgrund der aktuellen Störung ist die Zugbindung aufgehoben. Tickets gelten flexibel auch in der S-Bahn.';
+            }
+        }
+
+        function executeTrustCheck() {
+            const text = document.getElementById('trustcheck-text').value.trim();
+            const out = document.getElementById('trustcheck-output');
+            if (!text) {
+                showToast('Bitte zuerst eine Meldung eingeben');
+                return;
+            }
+            out.classList.remove('hidden');
+            const lower = text.toLowerCase();
+            if (lower.includes('iban') || lower.includes('gestohlen') || lower.includes('.net') || lower.includes('link')) {
+                out.className = 'rounded-lg p-3 text-[12px] bg-[#3D161C] border border-[#EC0016] text-white space-y-1';
+                out.innerHTML = `
+                    <p class="font-extrabold text-[#FF5A67]">⚠ Verdächtige Falschmeldung (Phishing)</p>
+                    <p>Kundendaten sind nicht abgeflossen. Klicken Sie niemals auf externe Links zur Kontobestätigung.</p>
+                `;
+            } else if (lower.includes('zugbindung') || lower.includes('s-bahn') || lower.includes('störung')) {
+                out.className = 'rounded-lg p-3 text-[12px] bg-[#152820] border border-[#55B83C] text-white space-y-1';
+                out.innerHTML = `
+                    <p class="font-extrabold text-[#55B83C]">✓ Offiziell bestätigt (DB Leitstelle)</p>
+                    <p>Diese Information stimmt mit den freigegebenen Krisenmeldungen der Deutschen Bahn überein.</p>
+                `;
+            } else {
+                out.className = 'rounded-lg p-3 text-[12px] bg-amber-500/15 border border-amber-400/50 text-white space-y-1';
+                out.innerHTML = `
+                    <p class="font-extrabold text-amber-300">? Status ungeklärt</p>
+                    <p>Diese Meldung konnte nicht eindeutig verifiziert werden. Bitte nutzen Sie nur offizielle DB-Kanäle.</p>
+                `;
+            }
+        }
+
+        function sendQuickChat(question) {
+            document.getElementById('chat-input').value = question;
+            sendChatInput();
+        }
+
+        function sendChatInput() {
+            const input = document.getElementById('chat-input');
+            const q = input.value.trim();
+            if (!q) return;
+            const box = document.getElementById('chat-messages');
+
+            const userBubble = document.createElement('div');
+            userBubble.className = 'bg-[#EC0016] text-white rounded-2xl rounded-tr-sm p-3 text-[12.5px] ml-8';
+            userBubble.innerText = q;
+            box.appendChild(userBubble);
+            input.value = '';
+
+            let answer = 'Laut verifizierter DB-Leitstelle fährt die S3 ab Hamburg Hbf (Gleis 3) planmäßig Richtung Harburg. Ihre Fahrkarte ist ohne Aufpreis gültig.';
+            if (q.toLowerCase().includes('ticket') || q.toLowerCase().includes('fahrkarte')) {
+                answer = 'Ja, Ihre Fahrkarte bleibt uneingeschränkt gültig. Die Zugbindung ist aufgrund der Störung automatisch aufgehoben.';
+            } else if (q.toLowerCase().includes('daten') || q.toLowerCase().includes('sicher')) {
+                answer = 'Ihre Kundendaten und Zahlungsinformationen sind in isolierten Systemen gespeichert und vollständig geschützt.';
+            }
+
+            const botBubble = document.createElement('div');
+            botBubble.className = 'bg-[#1C222D] border border-[#2C3442] text-white/95 rounded-2xl rounded-tl-sm p-3 text-[12.5px] mr-6 space-y-1.5';
+            botBubble.innerHTML = `
+                <p>${answer}</p>
+                <span class="inline-block text-[10px] font-bold text-[#55B83C]">✓ Geprüfte Leitstellen-Antwort</span>
+            `;
+            box.appendChild(botBubble);
+            box.scrollTop = box.scrollHeight;
+        }
+
+        function loginStaff() {
+            const staffId = document.getElementById('staff-id-input').value.trim() || 'DB-849201';
+            isStaffLoggedIn = true;
+            document.getElementById('staff-login-gate').classList.add('hidden');
+            document.getElementById('staff-authenticated-content').classList.remove('hidden');
+            const lockIcon = document.getElementById('staff-lock-icon');
+            if (lockIcon) lockIcon.setAttribute('data-lucide', 'unlock');
+            const profileStatus = document.getElementById('profile-staff-status');
+            if (profileStatus) profileStatus.innerText = `Angemeldet als ${staffId} (Krisenstab)`;
+            lucide.createIcons();
+            showToast(`Angemeldet als ${staffId}`);
+        }
+
+        function logoutStaff() {
+            isStaffLoggedIn = false;
+            document.getElementById('staff-login-gate').classList.remove('hidden');
+            document.getElementById('staff-authenticated-content').classList.add('hidden');
+            const lockIcon = document.getElementById('staff-lock-icon');
+            if (lockIcon) lockIcon.setAttribute('data-lucide', 'lock');
+            const profileStatus = document.getElementById('profile-staff-status');
+            if (profileStatus) profileStatus.innerText = 'Nicht angemeldet';
+            lucide.createIcons();
+            showToast('Mitarbeitenden-Sitzung beendet');
+        }
+
+        function mitigateCyberThreat(actionLabel) {
+            const card = document.getElementById('staff-cyber-alert-card');
+            const badge = document.getElementById('cyber-alert-status-badge');
+            const btns = document.getElementById('cyber-action-buttons');
+            card.classList.remove('bg-[#38161C]', 'border-[#EC0016]', 'animate-pulse-border');
+            card.classList.add('bg-[#152820]', 'border-[#55B83C]');
+            badge.className = 'text-[10px] font-bold px-2 py-0.5 rounded bg-[#55B83C] text-black';
+            badge.innerText = 'Geschützt';
+            btns.innerHTML = `<div class="col-span-2 text-[11.5px] font-bold text-[#55B83C] bg-black/25 rounded-lg p-2">✓ Maßnahme bestätigt: ${actionLabel}</div>`;
+            showToast(actionLabel);
+        }
+
+        function openStaffDrawer(section) {
+            if (section === 'anweisungen') {
+                openInfoModal('Handlungsanweisungen (Cyber-Krisenfall)', '1. Digitale Außenanzeigen auf statischen Notfallhinweis umschalten.\n2. Keine Passwörter über ungesicherte Terminals eingeben.\n3. Reisende aktiv auf S3 / Regionalverkehr (Wagen 4–6) lenken.\n4. Verdächtige Phishing-Meldungen sofort an SOC melden.');
+            } else if (section === 'durchsagen') {
+                openInfoModal('Freigegebene Durchsagen', '„Sehr geehrte Fahrgäste, aufgrund einer technischen Störung sind unsere digitalen Anzeigetafeln derzeit eingeschränkt. Ihre Fahrkarte gilt flexibel für alle Züge. Bitte nutzen Sie Richtung Harburg bevorzugt die S-Bahn-Linie S3 ab Gleis 3.“');
+            } else if (section === 'schulungen') {
+                openModalRaw('Schulungen & Vorbereitung (Krisentraining)', `
+                    <div class="space-y-2.5">
+                        <div class="bg-[#12161E] border border-[#55B83C]/40 rounded-xl p-3 flex items-center justify-between">
+                            <div>
+                                <p class="font-bold text-white text-[13px]">1. Phishing & Kundendatenschutz</p>
+                                <p class="text-[11px] text-dbTextMuted">Abgeschlossen • Zertifikat gültig</p>
+                            </div>
+                            <span class="text-[#55B83C] font-bold text-xs">✓ Erledigt</span>
+                        </div>
+                        <div class="bg-[#12161E] border border-[#55B83C]/40 rounded-xl p-3 flex items-center justify-between">
+                            <div>
+                                <p class="font-bold text-white text-[13px]">2. CrowdSafe Reisendenlenkung</p>
+                                <p class="text-[11px] text-dbTextMuted">Abgeschlossen • Zertifikat gültig</p>
+                            </div>
+                            <span class="text-[#55B83C] font-bold text-xs">✓ Erledigt</span>
+                        </div>
+                        <div class="bg-[#12161E] border border-amber-400/50 rounded-xl p-3 space-y-2">
+                            <div class="flex items-center justify-between">
+                                <div>
+                                    <p class="font-bold text-white text-[13px]">3. Notfall-Kommunikation bei IT-Ausfall</p>
+                                    <p class="text-[11px] text-amber-300">Kurztraining (3 Min.)</p>
+                                </div>
+                                <span id="module3-status" class="text-amber-300 font-bold text-xs">${completedTrainings >= 3 ? '✓ Erledigt' : 'Offen'}</span>
+                            </div>
+                            <button onclick="completeTrainingModule()" class="w-full py-2 rounded-lg bg-[#EC0016] hover:bg-[#C90012] text-white font-bold text-xs">
+                                Kurztraining jetzt abschließen
+                            </button>
+                        </div>
+                    </div>
+                `);
+            } else if (section === 'kontakte') {
+                openInfoModal('Notfallkontakte & Eskalation', '• DB Cyber Security Operations Center (SOC): Kurzwahl 119-400\n• Leitstelle Nord / Hamburg Hbf: Kurzwahl 119-210\n• Bundespolizei Bahnhofsinspektion: Kurzwahl 110-88');
+            }
+        }
+
+        function completeTrainingModule() {
+            completedTrainings = 3;
+            const badge = document.getElementById('training-badge');
+            if (badge) badge.innerText = '3/3';
+            const modStatus = document.getElementById('module3-status');
+            if (modStatus) {
+                modStatus.innerText = '✓ Erledigt';
+                modStatus.className = 'text-[#55B83C] font-bold text-xs';
+            }
+            showToast('Schulung abgeschlossen (3/3)');
+        }
+
+        function openInfoModal(title, text) {
+            const safeHtml = text.replace(/\n/g, '<br>');
+            openModalRaw(title, `<p class="simplifiable-text text-[13px] text-white/90 leading-relaxed">${safeHtml}</p>`);
+        }
+
+        function openModalRaw(title, htmlContent) {
+            document.getElementById('modal-title').innerText = title;
+            document.getElementById('modal-body').innerHTML = htmlContent;
+            document.getElementById('phone-modal').classList.remove('hidden');
+            lucide.createIcons();
+        }
+
+        function closePhoneModal() {
+            document.getElementById('phone-modal').classList.add('hidden');
+        }
+
+        function showToast(msg) {
+            const toast = document.getElementById('phone-toast');
+            document.getElementById('phone-toast-text').innerText = msg;
+            toast.classList.remove('opacity-0');
+            clearTimeout(window.toastTimer);
+            window.toastTimer = setTimeout(() => {
+                toast.classList.add('opacity-0');
+            }, 3000);
+        }
+
+        // =========================================================================
+        // 4. INTERAKTIVE WAGENAUSLASTUNG & WAGENREIHUNG (TAB: UMGEBUNG)
+        // =========================================================================
+        let selectedTrainKey = 's3';
+
+        const trainWagonData = {
+            s3: {
+                badge: 'S3',
+                badgeColor: 'bg-[#4E9E2D]',
+                title: 'S3 Richtung Stade',
+                meta: 'Abfahrt 10:24 Uhr • Gleis 3 • 6 Wagen',
+                adviceStandard: 'Wagen 1 und 2 im vorderen Zugteil (Sektor A–B) sind stark ausgelastet. Bitte steigen Sie in Wagen 4, 5 oder 6 (Sektor D–F) ein – dort sind noch viele Sitzplätze frei.',
+                adviceSimple: '• Vorne (Wagen 1 und 2) ist der Zug sehr voll.\n• Gehen Sie weiter nach hinten zu Wagen 4, 5 oder 6.\n• Dort gibt es noch viele freie Plätze.',
+                wagons: [
+                    { num: 1, cls: '2. Kl.', zone: 'Mehrzweck / Fahrrad', sector: 'Sektor A', load: 92, freeSeats: 4, features: 'Rollstuhlstellplatz, Fahrradbereich, Klimaanlage' },
+                    { num: 2, cls: '2. Kl.', zone: 'Standardbereich', sector: 'Sektor B', load: 85, freeSeats: 9, features: 'Steckdosen, WLAN, Info-Monitor' },
+                    { num: 3, cls: '1./2. Kl.', zone: '1. Klasse & Ruhe', sector: 'Sektor C', load: 54, freeSeats: 24, features: 'Ruhebereich, 1. Klasse Abteil, WLAN' },
+                    { num: 4, cls: '2. Kl.', zone: 'Standardbereich', sector: 'Sektor D', load: 31, freeSeats: 46, features: 'Viel Platz, breiter Einstieg, WLAN' },
+                    { num: 5, cls: '2. Kl.', zone: 'Familienbereich', sector: 'Sektor E', load: 22, freeSeats: 54, features: 'Kinderwagen-Stellplatz, viel Sitzplatz' },
+                    { num: 6, cls: '2. Kl.', zone: 'Mehrzweckbereich', sector: 'Sektor F', load: 18, freeSeats: 58, features: 'Ruhiger Endwagen, barrierefreier Einstieg' }
+                ]
+            },
+            ice583: {
+                badge: 'ICE 583',
+                badgeColor: 'bg-[#EC0016]',
+                title: 'ICE 583 Richtung München Hbf',
+                meta: 'Abfahrt 10:31 Uhr • Gleis 12 • 8 Wagen',
+                adviceStandard: 'Hohes Fahrgastaufkommen in den Wagen 1 bis 3. CrowdSafe empfiehlt den Einstieg in Wagen 6, 7 oder 8 (Sektor E–F) mit geringer Auslastung.',
+                adviceSimple: '• Vorne im ICE (Wagen 1 bis 3) ist es voll.\n• Steigen Sie hinten in Wagen 6, 7 oder 8 ein.\n• Dort finden Sie leicht einen freien Sitzplatz.',
+                wagons: [
+                    { num: 1, cls: '1. Kl.', zone: 'Ruhebereich 1. Kl.', sector: 'Sektor A', load: 78, freeSeats: 11, features: 'Am-Platz-Service, Ruhezone, WLAN' },
+                    { num: 2, cls: '1. Kl.', zone: 'Business-Bereich', sector: 'Sektor B', load: 81, freeSeats: 9, features: 'Tische, Steckdosen, Handybereich' },
+                    { num: 3, cls: 'Bordrest.', zone: 'Bordrestaurant', sector: 'Sektor B', load: 88, freeSeats: 5, features: 'Speisen & Getränke, Stehtische' },
+                    { num: 4, cls: '2. Kl.', zone: 'Kleinkind / Familie', sector: 'Sektor C', load: 62, freeSeats: 26, features: 'Kleinkindabteil, Wickeltisch, WLAN' },
+                    { num: 5, cls: '2. Kl.', zone: 'Barrierefrei / Info', sector: 'Sektor D', load: 49, freeSeats: 34, features: 'Zugchef-Büro, Rollstuhlplätze, Universal-WC' },
+                    { num: 6, cls: '2. Kl.', zone: 'Großraum 2. Kl.', sector: 'Sektor D', load: 29, freeSeats: 56, features: 'Viele freie Doppelsitze, WLAN' },
+                    { num: 7, cls: '2. Kl.', zone: 'Ruhebereich 2. Kl.', sector: 'Sektor E', load: 21, freeSeats: 62, features: 'Sehr ruhig, viele freie Fensterplätze' },
+                    { num: 8, cls: '2. Kl.', zone: 'Großraum / Fahrrad', sector: 'Sektor F', load: 16, freeSeats: 66, features: 'Geringste Auslastung, Fahrradstellplätze' }
+                ]
+            },
+            re5: {
+                badge: 'RE 5',
+                badgeColor: 'bg-[#2B6CB0]',
+                title: 'RE 5 Richtung Cuxhaven',
+                meta: 'Abfahrt 10:39 Uhr • Gleis 7 • 5 Doppelstockwagen',
+                adviceStandard: 'Im Doppelstock-Wagen 1 ist das Oberdeck stark belegt. Nutzen Sie die Doppelstockwagen 4 und 5 im hinteren Bahnsteigbereich (Sektor D–E).',
+                adviceSimple: '• Wagen 1 ist voll.\n• Gehen Sie zu Wagen 4 oder 5.\n• Oben und unten sind noch viele Plätze frei.',
+                wagons: [
+                    { num: 1, cls: '2. Kl.', zone: 'Doppelstock (Steuerwagen)', sector: 'Sektor A', load: 89, freeSeats: 8, features: 'Fahrrad- und Kinderwagenabteil unten' },
+                    { num: 2, cls: '2. Kl.', zone: 'Doppelstock Standard', sector: 'Sektor B', load: 67, freeSeats: 32, features: 'Klimaanlage, Steckdosen am Platz' },
+                    { num: 3, cls: '1./2. Kl.', zone: '1. Klasse Oberdeck', sector: 'Sektor C', load: 45, freeSeats: 48, features: '1. Klasse oben, 2. Klasse unten' },
+                    { num: 4, cls: '2. Kl.', zone: 'Doppelstock Ruhe', sector: 'Sektor D', load: 26, freeSeats: 74, features: 'Viel Platz im Ober- und Unterdeck' },
+                    { num: 5, cls: '2. Kl.', zone: 'Doppelstock Standard', sector: 'Sektor E', load: 19, freeSeats: 82, features: 'Beste Einstiegschance ohne Wartezeit' }
+                ]
+            }
+        };
+
+        function getLoadStyle(load) {
+            if (load >= 75) {
+                return {
+                    label: 'Hoch / Voll',
+                    barColor: 'bg-[#EC0016]',
+                    textColor: 'text-[#FF5A67]',
+                    borderColor: 'border-[#EC0016]/60',
+                    pillBg: 'bg-[#EC0016]/20 text-[#FF6B76]'
+                };
+            } else if (load >= 45) {
+                return {
+                    label: 'Mittel',
+                    barColor: 'bg-amber-400',
+                    textColor: 'text-amber-300',
+                    borderColor: 'border-amber-400/50',
+                    pillBg: 'bg-amber-400/20 text-amber-300'
+                };
+            } else {
+                return {
+                    label: 'Niedrig',
+                    barColor: 'bg-[#55B83C]',
+                    textColor: 'text-[#55B83C]',
+                    borderColor: 'border-[#55B83C]/50',
+                    pillBg: 'bg-[#55B83C]/20 text-[#55B83C]'
+                };
+            }
+        }
+
+        function selectTrainForWagons(trainKey) {
+            selectedTrainKey = trainKey;
+            document.querySelectorAll('.train-pill').forEach(btn => {
+                btn.classList.remove('bg-[#EC0016]', 'border-[#EC0016]', 'font-bold');
+                btn.classList.add('bg-[#1C222D]', 'border-[#2F3746]', 'text-white/90', 'font-semibold');
+            });
+            const activePill = document.getElementById(`train-pill-${trainKey}`);
+            if (activePill) {
+                activePill.classList.remove('bg-[#1C222D]', 'border-[#2F3746]', 'text-white/90', 'font-semibold');
+                activePill.classList.add('bg-[#EC0016]', 'border-[#EC0016]', 'text-white', 'font-bold');
+            }
+            renderTrainWagons();
+        }
+
+        function renderTrainWagons() {
+            const train = trainWagonData[selectedTrainKey];
+            if (!train) return;
+
+            const badgeEl = document.getElementById('wagon-train-badge');
+            const titleEl = document.getElementById('wagon-train-title');
+            const metaEl = document.getElementById('wagon-train-meta');
+            const adviceEl = document.getElementById('wagon-crowdsafe-advice');
+            const stripEl = document.getElementById('visual-train-strip');
+            const listEl = document.getElementById('wagon-list-container');
+
+            if (!badgeEl || !stripEl || !listEl) return;
+
+            badgeEl.innerText = train.badge;
+            badgeEl.className = `${train.badgeColor} text-white font-extrabold text-[11.5px] px-2.5 py-0.5 rounded-full`;
+            titleEl.innerText = train.title;
+            metaEl.innerText = train.meta;
+            adviceEl.innerText = isSimpleLanguage ? train.adviceSimple : train.adviceStandard;
+
+            // Visuelle Zugreihung oben
+            stripEl.innerHTML = train.wagons.map((w, idx) => {
+                const st = getLoadStyle(w.load);
+                const noseClass = idx === 0 ? 'rounded-l-2xl' : (idx === train.wagons.length - 1 ? 'rounded-r-xl' : 'rounded-md');
+                return `
+                    <button onclick="openWagonDetail(${w.num})" class="shrink-0 min-w-[64px] bg-[#12161E] hover:bg-[#252C38] border ${st.borderColor} ${noseClass} p-2 flex flex-col items-center justify-between space-y-1.5 transition active:scale-95">
+                        <span class="text-[10px] font-bold text-dbTextMuted">${w.sector.replace('Sektor ', '')}</span>
+                        <span class="text-[12.5px] font-extrabold text-white">Wg. ${w.num}</span>
+                        <div class="w-full h-1.5 bg-[#252C38] rounded-full overflow-hidden">
+                            <div class="${st.barColor} h-full" style="width: ${w.load}%"></div>
+                        </div>
+                        <span class="text-[10.5px] font-bold ${st.textColor}">${w.load}%</span>
+                    </button>
+                `;
+            }).join('');
+
+            // Detaillierte Liste pro Wagen
+            listEl.innerHTML = train.wagons.map(w => {
+                const st = getLoadStyle(w.load);
+                const freeText = isSimpleLanguage
+                    ? `Noch ${w.freeSeats} freie Plätze`
+                    : `${w.freeSeats} freie Sitzplätze • ${w.sector}`;
+                return `
+                    <div onclick="openWagonDetail(${w.num})" class="bg-[#1C222D] hover:bg-[#252C38] border border-[#2C3442] rounded-xl p-3 space-y-2 cursor-pointer transition">
+                        <div class="flex items-center justify-between">
+                            <div class="flex items-center space-x-2.5">
+                                <span class="w-8 h-8 rounded-lg bg-[#262E3B] text-white font-extrabold text-[13px] flex items-center justify-center shrink-0">
+                                    ${w.num}
+                                </span>
+                                <div>
+                                    <div class="flex items-center space-x-2">
+                                        <p class="text-[13.5px] font-bold text-white">Wagen ${w.num} (${w.cls})</p>
+                                        <span class="text-[10px] font-bold px-2 py-0.5 rounded-full ${st.pillBg}">${st.label} (${w.load}%)</span>
+                                    </div>
+                                    <p class="text-[11.5px] text-dbTextMuted">${w.zone} • ${freeText}</p>
+                                </div>
+                            </div>
+                            <i data-lucide="chevron-right" class="w-4 h-4 text-white/70 shrink-0"></i>
+                        </div>
+                        <div class="w-full h-1.5 bg-[#12161E] rounded-full overflow-hidden">
+                            <div class="${st.barColor} h-full transition-all duration-300" style="width: ${w.load}%"></div>
+                        </div>
+                    </div>
+                `;
+            }).join('');
+
+            lucide.createIcons();
+        }
+
+        function openWagonDetail(wagonNum) {
+            const train = trainWagonData[selectedTrainKey];
+            const w = train.wagons.find(item => item.num === wagonNum);
+            if (!w) return;
+            const st = getLoadStyle(w.load);
+            const detailText = `${train.title} – Wagen ${w.num} (${w.cls}). Auslastung: ${w.load} Prozent (${st.label}). Einstieg am Bahnsteig bei ${w.sector}. Es sind noch circa ${w.freeSeats} Sitzplätze frei. Ausstattung: ${w.features}.`;
+
+            openModalRaw(`${train.badge}: Wagen ${w.num} (${w.cls})`, `
+                <div class="space-y-3">
+                    <div class="bg-[#12161E] border border-[#2F3746] rounded-xl p-3 space-y-2">
+                        <div class="flex items-center justify-between">
+                            <span class="text-xs text-dbTextMuted">Aktuelle Auslastung</span>
+                            <span class="text-xs font-bold px-2.5 py-0.5 rounded-full ${st.pillBg}">${st.label} (${w.load}%)</span>
+                        </div>
+                        <div class="w-full h-2 bg-[#252C38] rounded-full overflow-hidden">
+                            <div class="${st.barColor} h-full" style="width: ${w.load}%"></div>
+                        </div>
+                        <div class="grid grid-cols-2 gap-2 pt-1 text-[12px]">
+                            <div class="bg-[#1C222D] p-2 rounded-lg">
+                                <span class="block text-[10.5px] text-dbTextMuted">Bahnsteig-Sektor</span>
+                                <strong class="text-white">${w.sector}</strong>
+                            </div>
+                            <div class="bg-[#1C222D] p-2 rounded-lg">
+                                <span class="block text-[10.5px] text-dbTextMuted">Freie Sitzplätze</span>
+                                <strong class="text-white">ca. ${w.freeSeats} Plätze</strong>
+                            </div>
+                        </div>
+                    </div>
+                    <div class="bg-[#12161E] border border-[#2F3746] rounded-xl p-3 text-[12.5px]">
+                        <p class="font-bold text-white mb-1">Bereich & Ausstattung</p>
+                        <p class="text-white/85">${w.zone} – ${w.features}</p>
+                    </div>
+                    <button onclick="speakSpecificText('${detailText.replace(/'/g, '')}')" class="inline-flex items-center space-x-1.5 text-[12px] font-bold bg-[#252C38] hover:bg-[#313A4A] text-white px-3 py-2 rounded-lg">
+                        <i data-lucide="volume-2" class="w-4 h-4 text-[#55B83C]"></i>
+                        <span>Wagen-Info vorlesen</span>
+                    </button>
+                </div>
+            `);
+        }
+
+        // Initiales Rendering auf Deutsch & Standard-Sprache sicherstellen
+        applyLocalizationAndComplexity();
+        renderTrainWagons();
+    </script>
+</body>
+</html>
